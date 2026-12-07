@@ -8,6 +8,8 @@ import authRoutes from "./routes/auth.js";
 import productRoutes from "./routes/products.js";
 import intakeRoutes from "./routes/intake.js";
 import diaryRoutes from "./routes/diary.js";
+import profileRoutes from "./routes/profile.js";
+import fastingRoutes from "./routes/fasting.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 
 const app = express();
@@ -28,6 +30,8 @@ app.use("/auth", authRoutes);
 app.use("/products", productRoutes);
 app.use("/intake", intakeRoutes);
 app.use("/diary", diaryRoutes);
+app.use("/profile", profileRoutes);
+app.use("/fasting", fastingRoutes);
 app.use((req, res) => {
   res.status(404).json({ error: "Not found" });
 });

@@ -276,8 +276,8 @@ test("getProfile returns the profile of the server in the local form", async () 
   assert.equal(calls[0].init.headers.Authorization, "Bearer tok123");
 });
 
-test("getProfile returns null while the backend has no /profile endpoint (404) or an empty answer, and rejects other errors", async () => {
-  const { api } = setup([reply(404, { error: "Not found" }), reply(204), reply(500, {})]);
+test("getProfile returns null while no profile is saved (404) or for an empty answer, and rejects other errors", async () => {
+  const { api } = setup([reply(404, { error: "Profile not found" }), reply(204), reply(500, {})]);
   assert.equal(await api.getProfile(), null);
   assert.equal(await api.getProfile(), null);
   await assert.rejects(api.getProfile(), { status: 500 });
@@ -296,7 +296,7 @@ test("saveProfile sends PUT with the converted profile and returns the saved pro
   assert.deepEqual(JSON.parse(calls[0].init.body), API_PROFILE);
 });
 
-test("saveProfile returns null for 404 (no endpoint yet) and rejects other errors", async () => {
+test("saveProfile returns null for 404 and rejects other errors", async () => {
   const { api } = setup([reply(404, { error: "Not found" }), reply(400, { error: "Something new" })]);
   assert.equal(await api.saveProfile(LOCAL_PROFILE), null);
   await assert.rejects(api.saveProfile(LOCAL_PROFILE), { status: 400, message: "Something new" });

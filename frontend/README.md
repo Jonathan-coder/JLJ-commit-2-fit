@@ -49,15 +49,15 @@ localStorage.setItem('c2f-api', 'http://192.168.0.10:3000')
 | Eintrag zum Tagebuch hinzufügen, löschen | Backend | `POST /intake`, `DELETE /intake/:id` (T094, T095) |
 | Tag auf "Heute" und in der Tagesansicht | Backend | `GET /diary?date=` (T094) |
 | Wochendiagramm, Durchschnitt, Warnungen im Verlauf | Backend | `GET /diary/totals?from=&to=` (T096) |
-| Profil (Körperdaten) | Backend, sobald vorhanden, sonst lokal | `GET/PUT /profile` (T097), das Backend hat den Endpunkt noch nicht und antwortet 404 |
+| Profil (Körperdaten) | Backend, Kopie lokal | `GET/PUT /profile` (T097, T102), 404 = noch kein Profil gespeichert |
 | Tagesziel, Warnungen berechnen | lokal (Browser) | rechnet aus dem Profil, siehe `js/state.js` |
 | Fasten-Timer, Favoriten, zuletzt benutzte Produkte | lokal (Browser) | optional |
 
 Das Tagebuch liegt auf dem Server und ist auf jedem Gerät mit demselben Konto gleich (F11). Während Daten geladen werden, zeigt die Seite "Wird geladen …". Ist der Server nicht erreichbar, erscheint eine Fehlermeldung mit "Erneut versuchen".
 
-Das Profil wird lokal gespeichert und nach kurzer Pause (0,8 s) per `PUT /profile` an den Server geschickt. Antwortet das Backend mit 404, bleibt es lokal, und die Profilseite sagt das. Die Feldnamen für `/profile` stehen in `api.js` (`profileToApi`, `profileFromApi`) und sind eine Annahme, die mit dem Backend abzustimmen ist.
+Das Profil wird lokal gespeichert und nach kurzer Pause (0,8 s) per `PUT /profile` an den Server geschickt. Ist auf dem Server noch kein Profil gespeichert (404), gelten die lokalen Werte, und die Profilseite sagt das. Die Umrechnung der Feldnamen steht in `api.js` (`profileToApi`, `profileFromApi`). Vom Server geladen wird das Profil nur auf der Profilseite; auf einem neuen Gerät rechnen die anderen Seiten bis dahin mit den Standardwerten.
 
-Lokale Daten (Profil, Favoriten, Fasten-Timer) liegen pro Konto im `localStorage` und sind auf einem zweiten Gerät nicht sichtbar.
+Lokale Daten (Favoriten, Fasten-Timer) liegen pro Konto im `localStorage` und sind auf einem zweiten Gerät nicht sichtbar.
 
 ## Aufbau
 
@@ -84,6 +84,6 @@ kommt die Funktion dazu in `api.js`, und `state.js` ruft sie statt `localStorage
 - **Nährwerte:** Das Backend speichert nur kcal, Eiweiß, Kohlenhydrate und Fett pro 100 g. Zucker, Salz und Portionsgrößen gibt es dort nicht, deshalb zeigt das Frontend nur Mengen in Gramm.
 - **Barcode:** Der Barcode ist optional (T078). Wenn er angegeben wird, muss er aus 8 bis 14 Ziffern bestehen.
 - **Tagebuch von früher:** Einträge, die ältere Versionen des Frontends nur im Browser gespeichert haben, werden nicht mehr angezeigt und nicht auf den Server übertragen.
-- **Profil:** Die Felder von `/profile` sind noch nicht festgelegt (siehe oben).
+- **Fasten:** Das Backend hat Endpunkte für Fasten-Sitzungen (`/fasting`, T103), die Seite `fasten.html` benutzt sie noch nicht.
 - **Schwellen:** Die Warnschwellen (zu hoch ab 115 %, zu niedrig unter 70 %) und die Makro-Verteilung sind ein Vorschlag und noch nicht mit dem PO abgestimmt.
 - **Tests:** Die Skripte `util`, `config`, `api`, `data`, `state`, `ui` und `fasting` sind mit Unit-Tests abgedeckt (`npm test`, `npm run test:coverage` im Ordner `frontend`, 100 % Zeilen, Zweige und Funktionen). Die Seitenskripte (`heute.js`, `verlauf.js`, `produkte.js`, `profil.js` ...) sind nicht in den Unit-Tests enthalten und wurden im Browser geprüft, auch mit zwei Browsern am selben Konto (T098) und bei 360, 390 und 412 px Breite (T099).
