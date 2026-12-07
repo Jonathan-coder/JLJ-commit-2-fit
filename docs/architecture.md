@@ -16,6 +16,7 @@ flowchart TD
         C5[Diary & history]
         C6[Profile & targets]
         C7[Fasting timer]
+        C8[Daily target & warnings<br/>Mifflin-St Jeor, target vs. intake]
     end
 
     subgraph Backend [Backend - Node.js REST API]
@@ -24,7 +25,7 @@ flowchart TD
         B2[Product API<br/>create, search, barcode, no duplicates]
         B3[Intake API<br/>log, diary, history]
         B4[Profile API<br/>height, weight, age, activity]
-        B5[Warning logic<br/>target kcal/macros vs. intake]
+        B5[Fasting API<br/>start, stop, history]
         B6[Open Food Facts client]
         B7[OpenAPI / Swagger docs]
     end
@@ -41,18 +42,17 @@ flowchart TD
     EXT[Open Food Facts API]
 
     Client -->|REST / JSON + JWT| Backend
-    Backend -->|SQL / ORM| DB
+    Backend -->|SQL| DB
     B6 -->|HTTPS| EXT
 
     B1 --> D1
     B2 --> D3
     B3 --> D4
     B4 --> D2
-    B5 --> D2
-    B5 --> D4
-    B3 --> B5
+    B5 --> D5
+    C6 --> C8
+    C5 --> C8
     B2 --> B6
-    C7 -.->|optional: save sessions| D5
 
     classDef sprint2 fill:#d4edda,stroke:#2e7d32,color:#000;
     classDef sprint3 fill:#dbe9f8,stroke:#2a78d6,color:#000;
@@ -63,7 +63,7 @@ flowchart TD
 ## Notes
 - **Multi-device:** The state lives on the server (JWT per device), so one account can be used on several devices.
 - **Shared products:** `products` is global, and `barcode` is unique, so duplicates return `409`.
-- **Warnings:** The backend computes the daily target from the profile (formula still open with the PO) and compares it with the sum of `intake_logs`.
+- **Warnings:** The frontend (`frontend/js/state.js`) computes the daily target from the profile (Mifflin-St Jeor × activity factor, adjusted to the goal) and compares it with the day totals of the backend. The thresholds (above 115 %, below 70 %) still have to be confirmed by the PO.
 - **Fasting timer:** The countdown runs in the client. Sessions can be saved via `/fasting` (T103); the fasting page still uses the browser storage until it is connected.
 - **Sprint 2 scope:** Auth, Product API, DB schema (`users`, `products`) and the OpenAPI docs.
 - **Sprint 3 scope (database):** meal per diary entry, diary views and queries, product source for Open Food Facts (blue in the diagram).
@@ -77,7 +77,7 @@ flowchart TD
 | Database access layer | `backend/src/repositories/` | All SQL queries; returns plain JavaScript objects (camelCase) | yes |
 | Database connection | `backend/src/db.js` | Connection pool; `resetTables()` for tests only | – |
 
-Repositories: `users.js` (find by id / e-mail, create), `products.js` (search with paging, find by barcode, exists, create – duplicate barcode → error with status 409), `diary.js` (intake entries, day totals, ranges, delete).
+Repositories: `users.js` (find by id / e-mail, create), `products.js` (search with paging, find by barcode, exists, create – duplicate barcode → error with status 409), `diary.js` (intake entries, day totals, ranges, delete), `profiles.js` (get, save), `fasting.js` (start, active, end, history).
 
 Rule: **routes and middleware never call `pool.query`**. A new query is added as a function in the matching repository and gets a test.
 

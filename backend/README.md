@@ -3,6 +3,7 @@
 ## Quickstart
 
 ```bash
+cp .env.example .env   # PowerShell: Copy-Item .env.example .env
 npm install
 npm run db:up
 npm run migrate
@@ -14,23 +15,24 @@ The server starts on `http://localhost:3000` by default.
 
 ## Environment variables
 
-Copy `.env.example` to `.env` and adjust values as needed:
+Copy `.env.example` to `.env` and adjust values as needed. `.env` is not committed (T104), so every developer needs an own copy:
 
-- `DATABASE_URL` — primary PostgreSQL connection string
-- `TEST_DATABASE_URL` — PostgreSQL used by the test suite
-- `JWT_SECRET` — secret used to sign JWTs
-- `JWT_EXPIRES_IN` — JWT lifetime, e.g. `7d`
-- `PORT` — server port
+- `DATABASE_URL` â€” primary PostgreSQL connection string
+- `TEST_DATABASE_URL` â€” PostgreSQL used by the test suite
+- `JWT_SECRET` â€” secret used to sign JWTs
+- `JWT_EXPIRES_IN` â€” JWT lifetime, e.g. `7d`
+- `PORT` â€” server port
 
 ## Useful scripts
 
-- `npm run db:up` — start PostgreSQL with Docker Compose
-- `npm run db:down` — stop and remove the PostgreSQL volume
-- `npm run migrate` — apply pending database migrations
-- `npm run migrate:down` — roll back the latest migration
-- `npm run db:reset` — rebuild the database from scratch
-- `npm run seed` — insert demo users and products
-- `npm test` — run the integration test suite
+- `npm run db:up` â€” start PostgreSQL with Docker Compose
+- `npm run db:down` â€” stop and remove the PostgreSQL volume
+- `npm run migrate` â€” apply pending database migrations
+- `npm run migrate:down` â€” roll back the latest migration
+- `npm run db:reset` â€” rebuild the database from scratch
+- `npm run seed` â€” insert demo users and products
+- `npm test` â€” run the test suite (needs the database)
+- `npm run test:coverage` â€” same, plus coverage report (CI requires 100 %)
 
 ## Swagger UI
 

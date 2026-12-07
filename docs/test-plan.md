@@ -1,6 +1,6 @@
 # Test plan – Commit2Fit
 
-Owner: Test Engineer (Sprint 3/4). Status: Sprint 4 (T073).
+Owner: Test Engineer (Sprint 3/4). Status: Sprint 5 (T073, updated with T110).
 
 ## 1. Strategy
 
@@ -48,6 +48,7 @@ Coverage is measured with Node's built-in test coverage (`--experimental-test-co
 | Backend, baseline 20.11.2026 (T081) | 38 | 96.9 % | 83.3 % | 90.7 % |
 | Backend after T082/T083 | 65 | **100 %** | **100 %** | **100 %** |
 | Frontend after T083 (before: no tests) | 65 | **100 %** | **100 %** | **100 %** |
+| Frontend after T094–T100 (diary, history, profile via API) | 85 | **100 %** | **100 %** | **100 %** |
 | Backend after T090–T092 (profiles, fasting sessions) | 85 | **100 %** | **100 %** | **100 %** |
 | Backend after T102/T103 (profile and fasting endpoints) | 99 | **100 %** | **100 %** | **100 %** |
 | Minimum in CI (both, CI fails below) | | 100 % | 100 % | 100 % |
@@ -76,17 +77,17 @@ Rules from the feedback of 20.11.2026:
 | F06 Warnings | US10 | frontend `state`: status/checks (too much, too little, fat, protein, 18:00 rule), daily target | covered (frontend) |
 | F06 Profile for the daily target | US07 | `profiles`: create, replace, owner only, every invalid field → 400, DB limits; `profile.api`: GET/PUT /profile (404 before the first save, 400, two devices, owner only) | covered (backend) |
 | F07 Fasting | US11 | frontend `fasting`: 16:8/18:6/20:4, Ramadan before / during (day X of N) / after, invalid dates and times (T077); backend `fasting`: sessions, planned end, Ramadan fields, one running session (409), end, history; `fasting.api`: start, active, end, history, 400/404/409, parallel start on two devices | covered (frontend + backend); fasting page not connected to the API yet |
-| NF01 Usability, NF02 Responsive | US18 | – | manual test planned (usability test with 3+ users, 3 phone sizes) |
+| NF01 Usability, NF02 Responsive | US18 | – | responsive: checked manually at 360/390/412 px (T099); usability test with 3+ users planned |
 | NF04 Fast load time | US12 | – | measure with browser dev tools, screenshot in the documentation (PO: numbers not fixed) |
 | C01 Ad-free | – | – | manual check of dependencies (no ad SDKs) |
 
-Suite size: backend 99 tests (app 15, auth 11, products 12, diary 9, diary.api 14, profiles 8, profile.api 5, fasting 12, fasting.api 9, concurrency 3, openapi 1), frontend 65 tests (api 19, state 15, util 12, fasting 11, ui 8).
+Suite size: backend 99 tests (app 15, auth 11, products 12, diary 9, diary.api 14, profiles 8, profile.api 5, fasting 12, fasting.api 9, concurrency 3, openapi 1), frontend 85 tests (api 30, state 21, util 12, fasting 11, ui 11).
 
 ## 4. Known gaps and next steps
 
 1. Open Food Facts client (US16, T055): add tests with a mocked HTTP client once it exists (known barcode, unknown barcode, timeout, OFF error).
-2. Frontend is not connected to the diary endpoints yet (it keeps the diary in the browser). An end-to-end check is needed once it is.
-3. Usability and responsive test (US18) and measurement of load times (NF04) are manual.
+2. The fasting page is not connected to `/fasting` yet, and the profile is only loaded from the server on the profile page. Diary, history and profile are connected (T094–T097, T102) and were checked in the browser; there are no automated end-to-end tests.
+3. The usability test with 3+ users (US18) and the measurement of load times (NF04) are still open. The responsive check at 360/390/412 px is done (T099).
 4. Load test with many users (PO mentioned up to 800 for the external server) is not covered; NF03 only requires 2–3 users for the app itself.
 
 ## 5. Findings (bugs found by tests)
