@@ -1,11 +1,11 @@
 /* profil.js – Seite "Profil" (profil.html): Konto, Körperdaten, berechnetes Tagesziel (F06), Verbindung zum Backend.
-   Das Profil wird über GET/PUT /profile mit dem Server abgeglichen (T097). Solange das Backend den Endpunkt
-   nicht hat (404) oder nicht erreichbar ist, gilt der lokale Stand im Browser. */
+   Das Profil wird über GET/PUT /profile mit dem Server abgeglichen (T097). Solange auf dem Server
+   noch kein Profil gespeichert ist (404) oder er nicht erreichbar ist, gilt der lokale Stand im Browser. */
 (function () {
   'use strict';
   if (window.C2F && window.C2F.halt) return;
   var C2F = window.C2F, $ = C2F.$, fmt = C2F.fmt, S = C2F.S, api = C2F.api, saveTimer = null;
-  var LOCAL_ONLY = 'Das Profil ist nur in diesem Browser gespeichert, das Backend hat noch keinen Profil-Endpunkt.';
+  var LOCAL_ONLY = 'Auf dem Server ist noch kein Profil gespeichert. Es wird gespeichert, sobald du etwas änderst.';
 
   function sync(msg) { $('#profSync').textContent = msg; }
   function pushProfile() {

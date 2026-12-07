@@ -31,6 +31,9 @@
     'to must be a date in the format YYYY-MM-DD': 'Das Datum ist ungültig.',
     'Barcode must contain only digits and be 8-14 characters long': 'Der Barcode muss aus 8 bis 14 Ziffern bestehen.',
     'Product name is required': 'Bitte einen Produktnamen eingeben.',
+    'age must be a whole number between 12 and 100': 'Das Alter muss eine ganze Zahl von 12 bis 100 sein.',
+    'height must be a number between 120 and 230 (cm)': 'Die Größe muss zwischen 120 und 230 cm liegen.',
+    'weight must be a number between 35 and 250 (kg)': 'Das Gewicht muss zwischen 35 und 250 kg liegen.',
     'Internal server error': 'Der Server hat einen Fehler gemeldet. Bitte versuche es später noch einmal.'
   };
   var FIELD = { kcal: 'Energie', protein: 'Eiweiß', carbs: 'Kohlenhydrate', fat: 'Fett' };
@@ -125,9 +128,8 @@
     return request('GET', '/diary/totals?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to));
   };
 
-  /* Profil (T097). Das Backend hat noch keinen /profile-Endpunkt (T090-T092, Übergabe an Jonathan in T093).
-     Solange es 404 antwortet, liefern beide Funktionen null und die Oberfläche arbeitet mit den lokalen Daten.
-     Die Feldnamen sind eine Annahme und müssen mit dem Backend abgestimmt werden, sie stehen nur hier. */
+  /* Profil (T097, Endpunkt T102). GET /profile antwortet 404, solange noch kein Profil gespeichert ist:
+     Dann liefert getProfile null und die Oberfläche arbeitet mit den lokalen Daten. */
   var SEX_OUT = { m: 'male', w: 'female' }, SEX_IN = { male: 'm', female: 'w' };
   var GOAL_OUT = { abnehmen: 'lose', halten: 'maintain', zunehmen: 'gain' }, GOAL_IN = { lose: 'abnehmen', maintain: 'halten', gain: 'zunehmen' };
   C2F.profileToApi = function (p) {

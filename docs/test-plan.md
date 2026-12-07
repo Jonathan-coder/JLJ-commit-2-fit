@@ -7,7 +7,7 @@ Owner: Test Engineer (Sprint 3/4). Status: Sprint 4 (T073).
 | Level | What | Tool | Where |
 |---|---|---|---|
 | Database / repository | Migrations, constraints, views, diary queries, profiles, fasting sessions | `node:test` + PostgreSQL test database | `backend/tests/diary.test.js`, `profiles.test.js`, `fasting.test.js` |
-| API integration | Every REST endpoint incl. auth, validation (400/404, never 500), owner isolation | `node:test` + `supertest` | `auth`, `products`, `diary.api` tests |
+| API integration | Every REST endpoint incl. auth, validation (400/404, never 500), owner isolation | `node:test` + `supertest` | `auth`, `products`, `diary.api`, `profile.api`, `fasting.api` tests |
 | Concurrency | Several users at the same time (NF03) | `supertest`, parallel requests | `backend/tests/concurrency.test.js` |
 | API contract | `openapi.yaml` is a valid OpenAPI document | `@apidevtools/swagger-parser` | `backend/tests/openapi.test.js` |
 | Backend units | App routes, error handler, configuration, test reset | `node:test` | `backend/tests/app.test.js` |
@@ -49,6 +49,7 @@ Coverage is measured with Node's built-in test coverage (`--experimental-test-co
 | Backend after T082/T083 | 65 | **100 %** | **100 %** | **100 %** |
 | Frontend after T083 (before: no tests) | 65 | **100 %** | **100 %** | **100 %** |
 | Backend after T090–T092 (profiles, fasting sessions) | 85 | **100 %** | **100 %** | **100 %** |
+| Backend after T102/T103 (profile and fasting endpoints) | 99 | **100 %** | **100 %** | **100 %** |
 | Minimum in CI (both, CI fails below) | | 100 % | 100 % | 100 % |
 
 Rules from the feedback of 20.11.2026:
@@ -73,13 +74,13 @@ Rules from the feedback of 20.11.2026:
 | C02 REST + documentation | US15 | `openapi`: spec is valid | covered |
 | F02 Scan, F10 external DB | US04, US16 | – | **gap:** Open Food Facts client (T055) not implemented yet; tests need a mocked HTTP client |
 | F06 Warnings | US10 | frontend `state`: status/checks (too much, too little, fat, protein, 18:00 rule), daily target | covered (frontend) |
-| F06 Profile for the daily target | US07 | `profiles`: create, replace, owner only, every invalid field → 400, DB limits | covered (backend database layer; endpoint open) |
-| F07 Fasting | US11 | frontend `fasting`: 16:8/18:6/20:4, Ramadan before / during (day X of N) / after, invalid dates and times (T077); backend `fasting`: sessions, planned end, Ramadan fields, one running session (409), end, history | covered (frontend + backend database layer) |
+| F06 Profile for the daily target | US07 | `profiles`: create, replace, owner only, every invalid field → 400, DB limits; `profile.api`: GET/PUT /profile (404 before the first save, 400, two devices, owner only) | covered (backend) |
+| F07 Fasting | US11 | frontend `fasting`: 16:8/18:6/20:4, Ramadan before / during (day X of N) / after, invalid dates and times (T077); backend `fasting`: sessions, planned end, Ramadan fields, one running session (409), end, history; `fasting.api`: start, active, end, history, 400/404/409, parallel start on two devices | covered (frontend + backend); fasting page not connected to the API yet |
 | NF01 Usability, NF02 Responsive | US18 | – | manual test planned (usability test with 3+ users, 3 phone sizes) |
 | NF04 Fast load time | US12 | – | measure with browser dev tools, screenshot in the documentation (PO: numbers not fixed) |
 | C01 Ad-free | – | – | manual check of dependencies (no ad SDKs) |
 
-Suite size: backend 65 tests (app 15, auth 11, products 12, diary 9, diary.api 14, concurrency 3, openapi 1), frontend 65 tests (api 19, state 15, util 12, fasting 11, ui 8).
+Suite size: backend 99 tests (app 15, auth 11, products 12, diary 9, diary.api 14, profiles 8, profile.api 5, fasting 12, fasting.api 9, concurrency 3, openapi 1), frontend 65 tests (api 19, state 15, util 12, fasting 11, ui 8).
 
 ## 4. Known gaps and next steps
 
@@ -95,5 +96,6 @@ Suite size: backend 65 tests (app 15, auth 11, products 12, diary 9, diary.api 1
 | 1 | `GET /diary?date=2026-02-30` and `/diary/totals` answered HTTP 500 | `Date.parse()` accepts impossible dates (rolls over), PostgreSQL rejects them | date is checked with a round trip (`isRealDay`) |
 | 2 | `POST /intake` with `consumedAt: 5` or `2026-02-30T10:00:00Z` answered HTTP 500 | same lenient parsing, number accepted | `consumedAt` must be an ISO 8601 string with time zone |
 | 3 | `POST /intake` with `productId` ≥ 2^31 answered HTTP 500 | value out of range for PostgreSQL `integer` | `productId` > 2147483647 → 400 |
+| 4 | `POST /fasting` and `POST /fasting/end` with `2026-02-30T10:00:00Z` answered HTTP 500 (found before the merge, T103) | the fasting repository had its own timestamp check without the round trip | both repositories use `isValidTimestamp` from `utils/date.js` |
 
-Regression tests: `diary.api.test.js` ("returns 400 for invalid input…", "…invalid dates", "…invalid periods").
+Regression tests: `diary.api.test.js` ("returns 400 for invalid input…", "…invalid dates", "…invalid periods"), `fasting.api.test.js` ("…invalid input, never 500", "…invalid time…").

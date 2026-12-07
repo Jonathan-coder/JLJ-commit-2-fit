@@ -64,7 +64,7 @@ flowchart TD
 - **Multi-device:** The state lives on the server (JWT per device), so one account can be used on several devices.
 - **Shared products:** `products` is global, and `barcode` is unique, so duplicates return `409`.
 - **Warnings:** The backend computes the daily target from the profile (formula still open with the PO) and compares it with the sum of `intake_logs`.
-- **Fasting timer:** It runs in the client. Saving sessions in `fasting_sessions` is optional, pending the PO answer.
+- **Fasting timer:** The countdown runs in the client. Sessions can be saved via `/fasting` (T103); the fasting page still uses the browser storage until it is connected.
 - **Sprint 2 scope:** Auth, Product API, DB schema (`users`, `products`) and the OpenAPI docs.
 - **Sprint 3 scope (database):** meal per diary entry, diary views and queries, product source for Open Food Facts (blue in the diagram).
 
@@ -126,6 +126,15 @@ Profile and fasting timer were only stored in the browser (localStorage), so the
 | `listSessions(userId, limit?)` | history, newest first |
 
 The field names of the profile are the ones the frontend already uses in `frontend/js/api.js` (T097): `sex`, `age`, `height`, `weight`, `activityLevel`, `goal`.
-The REST endpoints `GET/PUT /profile` and the fasting endpoints still have to be added on top of these functions (hand-over, see T093).
+REST endpoints on top of these functions (T102, T103, Sprint 5), all with JWT and only for the own data:
 
-Tests: `backend/tests/profiles.test.js`, `backend/tests/fasting.test.js`. `npm run seed` also adds a demo profile for `demo@commit2fit.test`.
+| Endpoint | Purpose | Errors |
+|---|---|---|
+| `GET /profile` | profile of the user | 404 = not saved yet |
+| `PUT /profile` | create or replace the profile | 400 |
+| `POST /fasting` | start a session | 400, 409 = already running |
+| `GET /fasting/active` | running session | 404 = none running |
+| `POST /fasting/end` | stop the running session (`endedAt` optional) | 400, 404 = none running |
+| `GET /fasting?limit=` | history, newest first (default 20, max. 100) | 400 |
+
+Tests: `backend/tests/profiles.test.js`, `fasting.test.js` (database), `profile.api.test.js`, `fasting.api.test.js` (API). `npm run seed` also adds a demo profile for `demo@commit2fit.test`.
