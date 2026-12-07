@@ -1,3 +1,5 @@
+> First draft from Sprint 1. The current version with other IDs, acceptance criteria and status is the sheet *Requirements* of the PM tool.
+
 FR-01: The user can select a product from the product database.
 
 FR-02: The user can scan nutritional information from a product.

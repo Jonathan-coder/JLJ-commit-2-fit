@@ -44,7 +44,7 @@ localStorage.setItem('c2f-api', 'http://192.168.0.10:3000')
 | --- | --- | --- |
 | Registrieren, Anmelden | Backend | `POST /auth/register`, `POST /auth/login` |
 | Produktsuche (Name, Marke), Seiten à 20 | Backend | `GET /products?search=&limit=&offset=` |
-| Produkt per Barcode | Backend | `GET /products/:barcode` |
+| Produkt per Barcode, sonst Suche in Open Food Facts | Backend | `GET /products/:barcode` (T055) |
 | Neues Produkt speichern, Duplikat -> 409 | Backend | `POST /products` |
 | Eintrag zum Tagebuch hinzufügen, löschen | Backend | `POST /intake`, `DELETE /intake/:id` (T094, T095) |
 | Tag auf "Heute" und in der Tagesansicht | Backend | `GET /diary?date=` (T094) |

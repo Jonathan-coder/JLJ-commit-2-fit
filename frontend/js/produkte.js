@@ -160,9 +160,10 @@
         '<p class="msg" id="scMsg" role="alert"></p>' + proto;
     }
     if (sc.step === 2) {
-      return head + '<p style="margin:0 0 12px">Der Barcode <span class="mono">' + esc(sc.bc) + '</span> ist noch nicht in der Datenbank. Fotografiere jetzt die Nährwerttabelle.</p>' +
+      return head + '<p style="margin:0 0 12px">Der Barcode <span class="mono">' + esc(sc.bc) + '</span> ist noch nicht in der Datenbank. Fotografiere die Nährwerttabelle oder trag die Werte selbst ein.</p>' +
         '<div class="vf" aria-hidden="true">' + corners + '<div class="lbl"><i></i><i></i><i></i><i></i><i></i></div></div>' +
         '<button class="btn primary block" data-act="scanocr">' + I.SCAN + 'Nährwerttabelle scannen (Demo)</button>' +
+        '<button class="btn block" data-act="scantype" style="margin-top:8px">Werte selbst eintragen</button>' +
         '<div style="margin-top:8px"><button class="link" data-act="scanback">Zurück</button></div>' + proto;
     }
     var v = sc.vals;
@@ -170,7 +171,7 @@
       return '<label class="fld' + (sc.flag === key ? ' flag' : '') + '">' + label + '<input class="in mono" data-sf="' + key + '" inputmode="decimal" value="' + esc(v[key]) + '">' +
         (sc.flag === key ? '<span class="hint">Unsicher erkannt, bitte prüfen</span>' : '') + '</label>';
     }
-    var intro = sc.manual ? 'Trag die Nährwerte pro 100 g von der Verpackung ein. Der Barcode ist optional, z. B. für Obst oder Selbstgekochtes.' : 'Prüfe die erkannten Werte (pro 100 g) und ergänze den Namen.';
+    var intro = sc.manual ? 'Trag die Nährwerte pro 100 g von der Verpackung ein. Der Barcode ist optional, z. B. für Obst oder Selbstgekochtes.' : 'Prüfe die Werte (pro 100 g) und ergänze, was fehlt.';
     return head + '<p class="sub" style="margin:0 0 12px">' + intro + '</p><div class="form">' +
       '<label class="fld">Produktname<input class="in" data-sf="name" value="' + esc(v.name) + '" placeholder="z. B. Dinkel-Müsli" autocomplete="off"></label>' +
       '<div class="grid2"><label class="fld">Marke<input class="in" data-sf="brand" value="' + esc(v.brand) + '" autocomplete="off"></label><label class="fld">Barcode (optional)<input class="in mono" data-sf="bc" inputmode="numeric" maxlength="14" value="' + esc(v.bc) + '"></label></div>' +
@@ -185,15 +186,28 @@
     if (msg !== undefined) scMsg(msg);
   }
 
-  /* Barcode im Backend nachschlagen: bekannt -> Produkt öffnen, unbekannt -> Nährwerte erfassen */
+  /* Formular (Schritt 3) mit den Werten aus Open Food Facts, fehlende Felder bleiben leer (T055) */
+  function openForm(bc, s) {
+    var n = function (x) { return x === null ? '' : String(x).replace('.', ','); };
+    sc.vals = { name: s.name || '', brand: s.brand || '', bc: bc, k: n(s.kcal), f: n(s.fat), c: n(s.carbs), p: n(s.protein) };
+    sc.bc = bc; sc.flag = null; sc.step = 3; sc.busy = false;
+    showSheet(scanHTML());
+  }
+
+  /* Barcode nachschlagen (eigene Datenbank, dann Open Food Facts): bekannt -> Produkt öffnen,
+     unvollständig -> Formular mit den bekannten Werten, unbekannt -> Nährwerte erfassen */
   function lookup(bc) {
     if (!BARCODE.test(bc)) return scMsg('Der Barcode muss aus 8 bis 14 Ziffern bestehen.');
-    setBusy(true, 'Suche im Backend …');
-    api.productByBarcode(bc).then(function (p) {
+    setBusy(true, 'Produkt wird gesucht …');
+    api.lookupBarcode(bc).then(function (r) {
       if (!sc) return;
+      var p = r.product;
       if (p) {
-        C2F.toast('Dieses Produkt ist schon in der Datenbank.');
+        C2F.toast(p.source === 'openfoodfacts' ? 'Produkt gefunden (Quelle: Open Food Facts).' : 'Dieses Produkt ist schon in der Datenbank.');
         openProduct(C2F.mapProduct(p));
+      } else if (r.suggestion) {
+        openForm(bc, r.suggestion);
+        scMsg('Open Food Facts kennt dieses Produkt nur teilweise. Bitte ergänze die fehlenden Werte.');
       } else {
         sc.bc = bc; sc.step = 2; sc.busy = false;
         showSheet(scanHTML());
@@ -260,6 +274,8 @@
       sc.vals = { name: '', brand: '', bc: sc.bc, k: s(o.k), f: s(o.f), c: s(o.c), p: s(o.p) };
       sc.flag = o.flag; sc.step = 3; showSheet(scanHTML());
     },
+    /* Werte selbst eintippen statt die Nährwerttabelle zu scannen */
+    scantype: function () { openForm(sc.bc, { name: '', brand: '', kcal: null, fat: null, carbs: null, protein: null }); },
     rescan: function () { sc.step = 2; showSheet(scanHTML()); },
     savep: function () {
       var v = sc.vals, P = function (k) { return parseFloat(String(v[k]).replace(',', '.')); }, name = (v.name || '').trim();

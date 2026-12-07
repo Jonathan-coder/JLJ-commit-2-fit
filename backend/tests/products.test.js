@@ -158,7 +158,9 @@ test("GET /products searches case-insensitively, escapes wildcards and paginates
   assert.equal(wildcard.body.total, 0);
 });
 
-test("GET /products/:barcode returns a product, 404 for missing and 400 for invalid barcode", async () => {
+test("GET /products/:barcode returns a product, 404 for missing and 400 for invalid barcode", async (t) => {
+  // Open Food Facts does not know the barcode either (T055, see openFoodFacts.test.js).
+  t.mock.method(globalThis, "fetch", async () => Response.json({ status: 0 }));
   const token = await createUserAndToken();
   await request
     .post("/products")

@@ -31,6 +31,7 @@ Copy `.env.example` to `.env` and adjust values as needed. `.env` is not committ
 - `npm run migrate:down` — roll back the latest migration
 - `npm run db:reset` — rebuild the database from scratch
 - `npm run seed` — insert demo users and products
+- `node scripts/load-test.js` — measure response times under load (see docs/test-plan.md, section 6)
 - `npm test` — run the test suite (needs the database)
 - `npm run test:coverage` — same, plus coverage report (CI requires 100 %)
 

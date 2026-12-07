@@ -1,3 +1,5 @@
+> First draft from Sprint 1. The current version with other IDs, acceptance criteria and status is the sheet *Backlog* of the PM tool.
+
 | ID    | User Story                                                                                   | Priorität |
 | ----- | -------------------------------------------------------------------------------------------- | --------- |
 | US-01 | As a user, I want to select a saved product so that I can add it to my intake.               | High      |

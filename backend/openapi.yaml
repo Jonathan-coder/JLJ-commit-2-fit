@@ -141,6 +141,7 @@ paths:
                     protein: 10
                     carbs: 3.2
                     fat: 1.5
+                    source: manual
                     createdBy: 1
                     createdAt: '2025-01-01T12:00:00.000Z'
                 total: 1
@@ -192,6 +193,7 @@ paths:
                 protein: 10
                 carbs: 3.2
                 fat: 1.5
+                source: manual
                 createdBy: 1
                 createdAt: '2025-01-01T12:00:00.000Z'
         '400':
@@ -204,6 +206,10 @@ paths:
   /products/{barcode}:
     get:
       summary: Fetch a product by barcode
+      description: >
+        An unknown barcode is looked up in Open Food Facts. A complete product is saved (source openfoodfacts)
+        and returned. If values are missing, the answer is 404 with the values found as suggestion.
+        If Open Food Facts is not reachable, the answer is 404 without suggestion.
       security:
         - bearerAuth: []
       parameters:
@@ -225,7 +231,21 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: Product not found, with a suggestion if Open Food Facts has incomplete values.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductNotFound'
+              example:
+                error: Product not found
+                suggestion:
+                  barcode: '4012345678901'
+                  name: Kettle Chips
+                  brand: null
+                  kcal: 512
+                  protein: null
+                  carbs: 55
+                  fat: 29
 
   /intake:
     get:
@@ -571,7 +591,7 @@ components:
           format: email
     Product:
       type: object
-      required: [id, barcode, name, kcal, protein, carbs, fat, createdBy, createdAt]
+      required: [id, barcode, name, kcal, protein, carbs, fat, source, createdBy, createdAt]
       properties:
         id:
           type: integer
@@ -599,12 +619,47 @@ components:
         fat:
           type: number
           example: 1.5
+        source:
+          type: string
+          enum: [manual, openfoodfacts]
+          description: Origin of the values.
         createdBy:
           type: integer
           example: 1
         createdAt:
           type: string
           format: date-time
+    ProductNotFound:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+        suggestion:
+          type: object
+          description: Values found in Open Food Facts (per 100 g). Missing values are null.
+          required: [barcode, name, brand, kcal, protein, carbs, fat]
+          properties:
+            barcode:
+              type: string
+            name:
+              type: string
+              nullable: true
+            brand:
+              type: string
+              nullable: true
+            kcal:
+              type: number
+              nullable: true
+            protein:
+              type: number
+              nullable: true
+            carbs:
+              type: number
+              nullable: true
+            fat:
+              type: number
+              nullable: true
     ProductInput:
       type: object
       required: [name, kcal, protein, carbs, fat]

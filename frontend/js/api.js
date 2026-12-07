@@ -44,9 +44,10 @@
     if (m) return 'Bitte für ' + FIELD[m[1]] + ' eine Zahl ab 0 eingeben.';
     return msg;
   }
-  function makeError(status, msg) {
+  function makeError(status, msg, data) {
     var e = new Error(msg);
     e.status = status;
+    e.data = data || {};
     return e;
   }
 
@@ -85,7 +86,7 @@
           write(USER_KEY, null);
           location.replace('login.html?expired=1');
         }
-        throw makeError(res.status, translate((data && data.error) || ('Fehler ' + res.status)));
+        throw makeError(res.status, translate((data && data.error) || ('Fehler ' + res.status)), data);
       });
     }, function () {
       throw makeError(0, 'Der Server ist nicht erreichbar. Läuft das Backend (npm start im Ordner backend)? Adresse: ' + C2F.API_BASE);
@@ -112,6 +113,16 @@
   api.productByBarcode = function (barcode) {
     return request('GET', '/products/' + encodeURIComponent(barcode)).then(null, function (err) {
       if (err.status === 404) return null;
+      throw err;
+    });
+  };
+  /* T055: wie productByBarcode, aber mit den Werten, die Open Food Facts zu einem unvollständigen Produkt kennt.
+     Antwort { product, suggestion }, beide können null sein; fehlende Werte in suggestion sind null */
+  api.lookupBarcode = function (barcode) {
+    return request('GET', '/products/' + encodeURIComponent(barcode)).then(function (p) {
+      return { product: p, suggestion: null };
+    }, function (err) {
+      if (err.status === 404) return { product: null, suggestion: err.data.suggestion || null };
       throw err;
     });
   };
