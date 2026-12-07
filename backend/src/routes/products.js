@@ -1,6 +1,7 @@
 import express from "express";
 import { requireAuth, asyncHandler } from "../middleware/auth.js";
-import { searchProducts, findProductByBarcode, createProduct } from "../repositories/products.js";
+import { searchProducts, findProductByBarcode, createProduct, importOffProduct } from "../repositories/products.js";
+import { fetchOffProduct, isComplete } from "../services/openFoodFacts.js";
 
 const router = express.Router();
 
@@ -25,6 +26,8 @@ router.get(
   })
 );
 
+// Unknown barcodes are looked up in Open Food Facts (T055). A complete product is saved for all users.
+// An incomplete one is not saved: the 404 answer contains the values found, so the user can complete them.
 router.get(
   "/:barcode",
   requireAuth,
@@ -36,11 +39,19 @@ router.get(
     }
 
     const product = await findProductByBarcode(barcode);
-    if (!product) {
-      return res.status(404).json({ error: "Product not found" });
+    if (product) {
+      return res.json(product);
     }
 
-    return res.json(product);
+    const external = await fetchOffProduct(barcode);
+    if (!external) {
+      return res.status(404).json({ error: "Product not found" });
+    }
+    if (!isComplete(external)) {
+      const { externalId, ...suggestion } = external;
+      return res.status(404).json({ error: "Product not found", suggestion });
+    }
+    return res.json(await importOffProduct({ ...external, createdBy: req.user.id }));
   })
 );
 
