@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Commit2Fit API
   version: 1.0.0
-  description: Backend API for user auth, products, the intake log and the daily diary.
+  description: Backend API for user auth, products, the intake log, the daily diary, profiles and fasting sessions.
 servers:
   - url: http://localhost:3000
 paths:
@@ -357,6 +357,162 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /profile:
+    get:
+      summary: Profile of the authenticated user
+      description: Body data for the daily target. 404 means that the user has not saved a profile yet.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Saved profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/ProfileNotFound'
+    put:
+      summary: Create or replace the profile
+      description: One profile per user. All fields are required.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileInput'
+            examples:
+              profile:
+                value:
+                  sex: female
+                  age: 30
+                  height: 168
+                  weight: 62.5
+                  activityLevel: 2
+                  goal: lose
+      responses:
+        '200':
+          description: Saved profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /fasting:
+    get:
+      summary: List the fasting sessions
+      description: Past and running sessions of the authenticated user, newest first.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Fasting sessions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FastingSessionList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      summary: Start a fasting session
+      description: >
+        Interval models (16:8, 18:6, 20:4) get a planned end of start + 16, 18 or 20 hours. Ramadan needs
+        firstDay, lastDay, from and to. Only one session per user can run at a time.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FastingStartInput'
+            examples:
+              interval:
+                value:
+                  model: '16:8'
+                  startedAt: '2026-12-07T20:00:00+01:00'
+              ramadan:
+                value:
+                  model: Ramadan
+                  firstDay: '2027-02-08'
+                  lastDay: '2027-03-09'
+                  from: '05:30'
+                  to: '18:00'
+      responses:
+        '201':
+          description: Session started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FastingSession'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/FastingRunning'
+
+  /fasting/active:
+    get:
+      summary: Running fasting session
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Running session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FastingSession'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NoFastingRunning'
+
+  /fasting/end:
+    post:
+      summary: Stop the running fasting session
+      description: Without endedAt the session ends now. An end before the start is set to the start.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FastingEndInput'
+      responses:
+        '200':
+          description: Ended session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FastingSession'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NoFastingRunning'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -628,6 +784,126 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DailyTotals'
+    ProfileInput:
+      type: object
+      required: [sex, age, height, weight, activityLevel, goal]
+      properties:
+        sex:
+          type: string
+          enum: [male, female]
+        age:
+          type: integer
+          minimum: 12
+          maximum: 100
+        height:
+          type: number
+          minimum: 120
+          maximum: 230
+          description: Height in cm.
+        weight:
+          type: number
+          minimum: 35
+          maximum: 250
+          description: Weight in kg.
+        activityLevel:
+          type: integer
+          minimum: 0
+          maximum: 3
+          description: 0 = hardly active, 3 = very active.
+        goal:
+          type: string
+          enum: [lose, maintain, gain]
+    Profile:
+      allOf:
+        - $ref: '#/components/schemas/ProfileInput'
+        - type: object
+          required: [updatedAt]
+          properties:
+            updatedAt:
+              type: string
+              format: date-time
+    FastingStartInput:
+      type: object
+      required: [model]
+      properties:
+        model:
+          type: string
+          enum: ['16:8', '18:6', '20:4', Ramadan]
+        startedAt:
+          type: string
+          format: date-time
+          description: ISO 8601 with time zone. Defaults to now.
+        firstDay:
+          type: string
+          format: date
+          description: First day of Ramadan (only for Ramadan, required there).
+        lastDay:
+          type: string
+          format: date
+          description: Last day of Ramadan (only for Ramadan, required there).
+        from:
+          type: string
+          pattern: '^([01]\d|2[0-3]):[0-5]\d$'
+          description: Daily start of fasting, HH:MM (only for Ramadan, required there).
+        to:
+          type: string
+          pattern: '^([01]\d|2[0-3]):[0-5]\d$'
+          description: Daily end of fasting, HH:MM, after from (only for Ramadan, required there).
+    FastingEndInput:
+      type: object
+      properties:
+        endedAt:
+          type: string
+          format: date-time
+          description: ISO 8601 with time zone. Defaults to now.
+    FastingSession:
+      type: object
+      required: [id, model, startedAt, plannedEnd, endedAt, active, ramadanFirstDay, ramadanLastDay, from, to]
+      properties:
+        id:
+          type: integer
+        model:
+          type: string
+          enum: ['16:8', '18:6', '20:4', Ramadan]
+        startedAt:
+          type: string
+          format: date-time
+        plannedEnd:
+          type: string
+          format: date-time
+          nullable: true
+          description: null for Ramadan
+        endedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: null while the session is running
+        active:
+          type: boolean
+        ramadanFirstDay:
+          type: string
+          format: date
+          nullable: true
+        ramadanLastDay:
+          type: string
+          format: date
+          nullable: true
+        from:
+          type: string
+          nullable: true
+          example: '05:30'
+        to:
+          type: string
+          nullable: true
+          example: '18:00'
+    FastingSessionList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FastingSession'
     Error:
       type: object
       required: [error]
@@ -667,6 +943,30 @@ components:
             $ref: '#/components/schemas/Error'
           example:
             error: Entry not found
+    ProfileNotFound:
+      description: The user has not saved a profile yet.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Profile not found
+    NoFastingRunning:
+      description: No fasting session is running.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: No fasting session is running
+    FastingRunning:
+      description: A fasting session is already running.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: A fasting session is already running
     UserExists:
       description: User already exists.
       content:
