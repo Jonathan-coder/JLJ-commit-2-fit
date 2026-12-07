@@ -74,10 +74,11 @@ flowchart TD
 |---|---|---|---|
 | Routes | `backend/src/routes/` | HTTP: read and validate the request, choose the status code, send JSON | no |
 | Middleware | `backend/src/middleware/` | JWT check (`requireAuth`), central error handling | no |
+| Services | `backend/src/services/` | Calls to external systems: Open Food Facts client (T055) | no |
 | Database access layer | `backend/src/repositories/` | All SQL queries; returns plain JavaScript objects (camelCase) | yes |
 | Database connection | `backend/src/db.js` | Connection pool; `resetTables()` for tests only | – |
 
-Repositories: `users.js` (find by id / e-mail, create), `products.js` (search with paging, find by barcode, exists, create – duplicate barcode → error with status 409), `diary.js` (intake entries, day totals, ranges, delete), `profiles.js` (get, save), `fasting.js` (start, active, end, history).
+Repositories: `users.js` (find by id / e-mail, create), `products.js` (search with paging, find by barcode, exists, create – duplicate barcode → error with status 409, import from Open Food Facts), `diary.js` (intake entries, day totals, ranges, delete), `profiles.js` (get, save), `fasting.js` (start, active, end, history).
 
 Rule: **routes and middleware never call `pool.query`**. A new query is added as a function in the matching repository and gets a test.
 
