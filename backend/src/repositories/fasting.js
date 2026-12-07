@@ -2,13 +2,11 @@
 // Interval fasting (16:8, 18:6, 20:4) has a start and a planned end. Ramadan (T077) has a first and
 // a last day plus the daily fasting window. A user can have only one running session at a time.
 import { pool } from "../db.js";
+import { isRealDay, isValidTimestamp } from "../utils/date.js";
 
 export const INTERVAL_HOURS = { "16:8": 16, "18:6": 18, "20:4": 20 };
 export const MODELS = [...Object.keys(INTERVAL_HOURS), "Ramadan"];
-const DAY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
-// ISO 8601 date-time with time zone, e.g. 2026-11-26T20:00:00+01:00 or ...Z
-const TIMESTAMP_REGEX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 
 function httpError(statusCode, message) {
   const error = new Error(message);
@@ -16,15 +14,8 @@ function httpError(statusCode, message) {
   return error;
 }
 
-// A real calendar day (rejects e.g. 2027-02-30, which Date.parse would roll over).
-function isRealDay(day) {
-  if (typeof day !== "string" || !DAY_REGEX.test(day)) return false;
-  const parsed = new Date(`${day}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === day;
-}
-
-function isValidTimestamp(value) {
-  return typeof value === "string" && TIMESTAMP_REGEX.test(value) && !Number.isNaN(Date.parse(value));
+function isValidTime(value) {
+  return typeof value === "string" && TIME_REGEX.test(value);
 }
 
 // pg returns DATE as a Date object (local midnight) and TIME as "HH:MM:SS".
@@ -58,7 +49,7 @@ function validateRamadan({ firstDay, lastDay, from, to }) {
     throw httpError(400, "firstDay and lastDay must be dates in the format YYYY-MM-DD");
   }
   if (lastDay < firstDay) throw httpError(400, "lastDay must not be before firstDay");
-  if (!TIME_REGEX.test(from ?? "") || !TIME_REGEX.test(to ?? "")) {
+  if (!isValidTime(from) || !isValidTime(to)) {
     throw httpError(400, "from and to must be times in the format HH:MM");
   }
   if (to <= from) throw httpError(400, "to must be after from");
