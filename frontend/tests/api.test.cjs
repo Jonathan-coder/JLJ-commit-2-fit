@@ -164,6 +164,22 @@ test("searchProducts builds the query with and without search text", async () =>
   assert.equal(calls[1].url, "http://localhost:3000/products?limit=20&offset=0");
 });
 
+test("lookupBarcode returns the product, the suggestion of an incomplete product or neither, and rejects other errors (T055)", async () => {
+  const product = { id: 1, barcode: "12345678", source: "openfoodfacts" };
+  const suggestion = { barcode: "99999999", name: "Chips", brand: null, kcal: 512, protein: null, carbs: 55, fat: 29 };
+  const { api, calls } = setup([
+    reply(200, product),
+    reply(404, { error: "Product not found", suggestion }),
+    reply(404, { error: "Product not found" }),
+    reply(500),
+  ]);
+  assert.deepEqual(await api.lookupBarcode("12345678"), { product, suggestion: null });
+  assert.deepEqual(await api.lookupBarcode("99999999"), { product: null, suggestion });
+  assert.deepEqual(await api.lookupBarcode("99999998"), { product: null, suggestion: null });
+  await assert.rejects(api.lookupBarcode("12345678"), { status: 500 });
+  assert.equal(calls[0].url, "http://localhost:3000/products/12345678");
+});
+
 test("productByBarcode returns the product, null for 404 and rejects other errors", async () => {
   const product = { id: 1, barcode: "12345678" };
   const { api, calls } = setup([reply(200, product), reply(404, { error: "Product not found" }), reply(500, {})]);
