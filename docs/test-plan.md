@@ -73,7 +73,7 @@ Rules from the feedback of 20.11.2026:
 | F05 Intake history | US09, US17 | `diary`: totals per range; `diary.api`: GET /diary/totals (range, 400) | covered (backend) |
 | F08 User diary | US17 | `diary`: day, totals, meals; `diary.api`: GET /diary, GET /intake, DELETE /intake/:id, Vienna day rule | covered (backend) |
 | F11 Account & multi-device | US06 | `auth`: register, login, middleware, two logins → two valid tokens | covered |
-| NF03 Simultaneous access | US12 | `concurrency`: 3 users in parallel (register, log, read), no errors, correct totals | covered for 2–3 users |
+| NF03 Simultaneous access | US12 | `concurrency`: 3 users in parallel (register, log, read), no errors, correct totals; load test with up to 200 users (section 6) | covered |
 | C02 REST + documentation | US15 | `openapi`: spec is valid | covered |
 | F10 External food database | US16 | `openFoodFacts`: mapping, save once, incomplete product → suggestion, OFF down, two barcode forms, parallel scans; frontend `api`: lookupBarcode | covered |
 | F02 Scan | US03, US04 | barcode lookup: see F01 and F10 | **gap:** camera and label recognition are simulated in the frontend |
@@ -81,7 +81,7 @@ Rules from the feedback of 20.11.2026:
 | F06 Profile for the daily target | US07 | `profiles`: create, replace, owner only, every invalid field → 400, DB limits; `profile.api`: GET/PUT /profile (404 before the first save, 400, two devices, owner only) | covered (backend) |
 | F07 Fasting | US11 | frontend `fasting`: 16:8/18:6/20:4, Ramadan before / during (day X of N) / after, invalid dates and times (T077); backend `fasting`: sessions, planned end, Ramadan fields, one running session (409), end, history; `fasting.api`: start, active, end, history, 400/404/409, parallel start on two devices | covered (frontend + backend); fasting page not connected to the API yet |
 | NF01 Usability, NF02 Responsive | US18 | – | responsive: checked manually at 360/390/412 px (T099); usability test with 3+ users planned |
-| NF04 Fast load time | US12 | – | measure with browser dev tools, screenshot in the documentation (PO: numbers not fixed) |
+| NF04 Fast load time | US12 | – | measured locally, see section 6 (PO: numbers not fixed) |
 | C01 Ad-free | – | – | manual check of dependencies (no ad SDKs) |
 
 Suite size: backend 112 tests (app 15, auth 11, products 12, openFoodFacts 13, diary 9, diary.api 14, profiles 8, profile.api 5, fasting 12, fasting.api 9, concurrency 3, openapi 1), frontend 86 tests (api 31, state 21, util 12, fasting 11, ui 11).
@@ -90,8 +90,8 @@ Suite size: backend 112 tests (app 15, auth 11, products 12, openFoodFacts 13, d
 
 1. The camera scan and the recognition of nutrition labels (F02, US03, US04) are simulated and therefore not tested.
 2. The fasting page is not connected to `/fasting` yet, and the profile is only loaded from the server on the profile page. Diary, history and profile are connected (T094–T097, T102) and were checked in the browser; there are no automated end-to-end tests.
-3. The usability test with 3+ users (US18) and the measurement of load times (NF04) are still open. The responsive check at 360/390/412 px is done (T099).
-4. Load test with many users (PO mentioned up to 800 for the external server) is not covered; NF03 only requires 2–3 users for the app itself.
+3. The usability test with 3+ users (US18) is still open. The responsive check at 360/390/412 px is done (T099).
+4. The load test covers up to 200 users on one computer. The 800 users the PO mentioned for an external server are not tested; NF03 only requires 2–3 users for the app itself.
 
 ## 5. Findings (bugs found by tests)
 
@@ -103,3 +103,44 @@ Suite size: backend 112 tests (app 15, auth 11, products 12, openFoodFacts 13, d
 | 4 | `POST /fasting` and `POST /fasting/end` with `2026-02-30T10:00:00Z` answered HTTP 500 (found before the merge, T103) | the fasting repository had its own timestamp check without the round trip | both repositories use `isValidTimestamp` from `utils/date.js` |
 
 Regression tests: `diary.api.test.js` ("returns 400 for invalid input…", "…invalid dates", "…invalid periods"), `fasting.api.test.js` ("…invalid input, never 500", "…invalid time…").
+
+## 6. Performance (T108, NF03, NF04)
+
+Measured on 07.12.2026 on a development PC (Intel i9-10900, 32 GB RAM, Node 24). Backend, PostgreSQL (Docker) and test client ran on the same computer, so there is no network delay. The PO has not fixed target values; the proposal in the requirements is API p95 < 500 ms and app start < 2 s.
+
+### API
+
+`backend/scripts/load-test.js`: every user logs in and then calls the endpoints 20 times without a pause, all users at the same time. Values are p95 in ms (95 % of the requests were faster).
+
+| Endpoint | 3 users | 50 users | 200 users |
+|---|---|---|---|
+| `GET /products?search=` | 5 | 65 | 337 |
+| `POST /intake` | 6 | 85 | 446 |
+| `GET /diary` | 4 | 43 | 224 |
+| `GET /diary/totals` | 3 | 42 | 222 |
+| `POST /auth/login` (all at the same moment) | 206 | 2442 | 9701 |
+| Requests / errors | 243 / 0 | 4050 / 0 | 16200 / 0 |
+
+- All app calls stay below 500 ms (p95), even with 200 users who never pause.
+- Login is slow when many users log in at the same moment, because bcrypt is intentionally expensive (protection of the passwords). A single login takes about 0.2 s, and users stay logged in for 7 days.
+
+Repeat the measurement (it writes test data, therefore the test database; in the folder `backend`):
+
+```bash
+npx cross-env NODE_ENV=test PORT=3100 node src/index.js   # first terminal
+node scripts/load-test.js 50 20                           # second terminal: users, rounds
+```
+
+### Pages
+
+Time until the page and its data from the API are loaded, 390 px width, 5 loads per page, files partly from the browser cache. Measured with the browser's Performance API.
+
+| Page | Median (ms) | Slowest (ms) | Size without compression (KB) |
+|---|---|---|---|
+| `heute.html` | 17 | 34 | 56 |
+| `produkte.html` | 16 | 22 | 198 |
+| `verlauf.html` | 16 | 53 | 187 |
+| `fasten.html` | 12 | 42 | 187 |
+| `profil.html` | 15 | 23 | 184 |
+
+The differences in size come mainly from the web fonts. On a phone with a mobile connection the times are longer; this can only be measured once the app is reachable from outside.
