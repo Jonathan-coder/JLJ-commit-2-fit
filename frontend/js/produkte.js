@@ -25,7 +25,7 @@
     var s = q.trim().toLowerCase();
     return s ? arr.filter(function (p) { return (p.name + ' ' + p.brand + ' ' + p.bc).toLowerCase().indexOf(s) >= 0; }) : arr;
   }
-  /* zuletzt zum Tagebuch hinzugefügte Produkte (lokal gemerkt, siehe C2F.rememberRecent) */
+  /* zuletzt zum Tagebuch hinzugefügte Produkte: vom Server (T123), bis dahin lokal gemerkt, siehe C2F.rememberRecent */
   function recent() { return S.recent; }
 
   function load(reset) {
@@ -51,7 +51,7 @@
   function rowHTML(p) {
     return '<li><button class="row" data-act="open" data-id="' + p.id + '"><span class="rm"><b>' + esc(p.name) + '</b><small>' + esc(p.brand || 'ohne Marke') + '</small></span>' +
       (isFav(p.id) ? '<span class="st" aria-label="Favorit">' + I.star(true) + '</span>' : '') +
-      '<span class="kc">' + fmt(p.k) + ' kcal<br><small>pro 100 g</small></span></button></li>';
+      '<span class="kc">' + C2F.valU('energy', p.k) + '<br><small>pro 100 g</small></span></button></li>';
   }
   var SCAN_BTN = '<div class="acts"><button class="btn primary" data-act="scan">' + I.SCAN + 'Produkt scannen</button>' +
     '<button class="btn" data-act="manual">Manuell eintragen</button></div>';
@@ -112,30 +112,32 @@
   }
 
   /* ---------- Produkt-Sheet ---------- */
+  /* Menge des Eingabefelds in Gramm; das Feld zeigt die gewählte Einheit (g oder oz, T101) */
   function grams() {
     var v = parseFloat(String(cur.val).replace(',', '.'));
-    return isFinite(v) && v > 0 ? v : 0;
+    return isFinite(v) && v > 0 ? C2F.fromUnit('mass', v) : 0;
   }
   function openProduct(p) {
     sc = null;
-    cur = { p: p, val: 100, meal: pendMeal !== null ? pendMeal : C2F.defMeal() };
+    cur = { p: p, val: C2F.unit('mass').start, meal: pendMeal !== null ? pendMeal : C2F.defMeal() };
     showSheet(productHTML());
   }
   function calcHTML() {
     var g = grams(), n = C2F.nutP(cur.p, g);
-    return '<div><span class="big">' + fmt(n.k) + '</span> <span class="sub">kcal · ' + fmt(g) + ' g</span></div>' +
+    return '<div><span class="big">' + C2F.val('energy', n.k) + '</span> <span class="sub">' + C2F.unit('energy').l + ' · ' + C2F.valU('mass', g) + '</span></div>' +
       '<div class="mini"><span><i style="background:var(--p)"></i>Eiweiß <b class="mono">' + fmt(n.p, 1) + ' g</b></span>' +
       '<span><i style="background:var(--c)"></i>KH <b class="mono">' + fmt(n.c, 1) + ' g</b></span>' +
       '<span><i style="background:var(--f)"></i>Fett <b class="mono">' + fmt(n.f, 1) + ' g</b></span></div>';
   }
   function productHTML() {
     var p = cur.p, fav = isFav(p.id);
-    var amt = '<label class="fld">Menge in Gramm<input class="in" id="pv" type="number" inputmode="decimal" min="1" step="5" value="' + esc(cur.val) + '"></label>' +
-      '<div class="chips" style="margin:0">' + [50, 100, 150, 200].map(function (v) { return '<button class="chip" data-act="qg" data-v="' + v + '">' + v + ' g</button>'; }).join('') + '</div>' +
+    var mu = C2F.unit('mass');
+    var amt = '<label class="fld">Menge (' + mu.l + ')<input class="in" id="pv" type="number" inputmode="decimal" min="' + mu.min + '" step="' + mu.step + '" value="' + esc(cur.val) + '"></label>' +
+      '<div class="chips" style="margin:0">' + mu.chips.map(function (v) { return '<button class="chip" data-act="qg" data-v="' + v + '">' + v + ' ' + mu.l + '</button>'; }).join('') + '</div>' +
       '<label class="fld">Mahlzeit<select class="in" id="pm">' + MEALS.map(function (m, i) { return '<option value="' + i + '"' + (cur.meal === i ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></label>';
     return '<div class="sh-head"><div><h2 id="sheetTitle">' + esc(p.name) + '</h2><p class="sub">' + esc(p.brand || 'ohne Marke') + ' · ' + (p.bc ? '<span class="mono">' + esc(p.bc) + '</span>' : 'ohne Barcode') + '</p></div><button class="icon-btn" data-act="close" aria-label="Schließen">' + I.X + '</button></div>' +
       '<div class="label"><h3>Nährwerte <span>pro 100 g</span></h3>' +
-      '<div class="lr first"><span>Energie</span><span class="mono">' + fmt(p.k) + ' kcal</span></div>' +
+      '<div class="lr first"><span>Energie</span><span class="mono">' + C2F.valU('energy', p.k) + '</span></div>' +
       '<div class="lr"><span>Fett</span><span class="mono">' + fmt(p.f, 1) + ' g</span></div>' +
       '<div class="lr"><span>Kohlenhydrate</span><span class="mono">' + fmt(p.c, 1) + ' g</span></div>' +
       '<div class="lr"><span>Eiweiß</span><span class="mono">' + fmt(p.p, 1) + ' g</span></div></div>' +
@@ -240,11 +242,12 @@
       if (b) b.focus();
     },
     qg: function (t) { cur.val = Number(t.dataset.v); var i = $('#pv'); if (i) i.value = cur.val; $('#pcalc').innerHTML = calcHTML(); },
+    /* Favorit setzen oder entfernen: lokal sofort, dazu PUT/DELETE /favorites/:id (T122) */
     fav: function () {
-      var id = cur.p.id;
-      if (isFav(id)) S.favs = S.favs.filter(function (f) { return f.id !== id; });
-      else S.favs.push(cur.p);
-      C2F.save();
+      var p = cur.p;
+      C2F.setFavorite(p, !isFav(p.id)).then(null, function (err) {
+        C2F.toast('Favorit nicht auf dem Server gespeichert: ' + err.message);
+      });
       showSheet(productHTML());
       draw();
     },
@@ -258,7 +261,7 @@
       t.textContent = 'Wird gespeichert …';
       api.addIntake({ productId: p.id, amountG: amount, meal: C2F.MEAL_KEYS[m] }).then(function () {
         C2F.rememberRecent(p);
-        C2F.flashToast(p.name + ' zu ' + MEALS[m] + ' hinzugefügt (+' + fmt(k) + ' kcal).');
+        C2F.flashToast(p.name + ' zu ' + MEALS[m] + ' hinzugefügt (+' + C2F.valU('energy', k) + ').');
         location.href = 'heute.html';
       }, function (err) {
         C2F.toast(err.message);
@@ -335,5 +338,7 @@
   });
 
   load(true);
+  /* Einheiten, Favoriten und "Zuletzt" vom Server holen und die Liste neu zeichnen (T121-T123) */
+  Promise.all([C2F.refreshSettings(), C2F.refreshLists()]).then(draw);
   C2F.showFlash();
 })();

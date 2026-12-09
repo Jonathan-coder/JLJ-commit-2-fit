@@ -46,4 +46,28 @@
     if (el >= total) return { phase: 'done', total: total, elapsed: total, remain: 0, over: el - total };
     return { phase: 'fast', total: total, elapsed: el, remain: total - el, from: F.startTs, to: F.startTs + total };
   };
+
+  /* ---------- Fasten-Sitzungen vom Server (T114, T115) ---------- */
+
+  /* Die laufende Sitzung der API als Einstellung des Timers { model, startTs }, sonst null.
+     Eine Ramadan-Sitzung bleibt außen vor: Ramadan wird auf der Seite lokal eingestellt. */
+  C2F.fastFromSession = function (s) {
+    if (!s || !s.active || !(C2F.MODELS[s.model] > 0)) return null;
+    return { model: s.model, startTs: Date.parse(s.startedAt) };
+  };
+
+  /* Dauer als Text: '16 h 05 min' oder '45 min' */
+  C2F.durationText = function (ms) {
+    var min = Math.max(0, Math.floor(ms / 60000)), h = Math.floor(min / 60);
+    return h > 0 ? h + ' h ' + C2F.pad(min % 60) + ' min' : min + ' min';
+  };
+
+  /* Beendete Intervall-Sitzungen der API für die Liste "Letzte Fastenzeiten".
+     reached: das Ziel des Modells (16, 18 oder 20 Stunden) wurde erreicht */
+  C2F.fastHistory = function (items) {
+    return items.filter(function (s) { return !s.active && C2F.MODELS[s.model] > 0; }).map(function (s) {
+      var start = Date.parse(s.startedAt), end = Date.parse(s.endedAt), goal = C2F.MODELS[s.model] * 3600e3;
+      return { id: s.id, model: s.model, start: start, end: end, duration: end - start, reached: end - start >= goal };
+    });
+  };
 })();

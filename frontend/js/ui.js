@@ -37,6 +37,11 @@
     });
   };
 
+  /* Schreibt das Kürzel der gewählten Einheit in alle Elemente mit data-unit="energy|weight|height|mass" (T101) */
+  C2F.applyUnits = function () {
+    document.querySelectorAll('[data-unit]').forEach(function (el) { el.textContent = C2F.unit(el.dataset.unit).l; });
+  };
+
   /* Füllt die statischen Makro-Balken einer Seite: IDs <prefix>-p-val, <prefix>-p-bar usw. */
   C2F.setMacros = function (prefix, t, tg) {
     ['p', 'c', 'f'].forEach(function (k) {
@@ -51,11 +56,11 @@
     C2F.MEALS.forEach(function (mn, mi) {
       var list = entries.filter(function (e) { return e.m === mi; });
       var sum = list.reduce(function (a, e) { return a + e.n.k; }, 0);
-      h += '<section class="meal"><div class="meal-h"><h2>' + mn + '</h2><span class="mono sub">' + (list.length ? fmt(sum) + ' kcal' : '') + '</span></div>';
+      h += '<section class="meal"><div class="meal-h"><h2>' + mn + '</h2><span class="mono sub">' + (list.length ? C2F.valU('energy', sum) : '') + '</span></div>';
       if (!list.length) h += '<p class="empty">Noch nichts eingetragen.</p>';
       list.forEach(function (e) {
         var n = e.n;
-        h += '<div class="ent"><div><b>' + esc(e.name) + '</b><small>' + fmt(e.g) + ' g · E ' + fmt(n.p) + ' · KH ' + fmt(n.c) + ' · F ' + fmt(n.f) + ' g</small></div><span class="mono">' + fmt(n.k) + '</span><button class="icon-btn" data-act="del" data-id="' + esc(e.id) + '" aria-label="' + esc(e.name) + ' entfernen">' + C2F.icons.X + '</button></div>';
+        h += '<div class="ent"><div><b>' + esc(e.name) + '</b><small>' + C2F.valU('mass', e.g) + ' · E ' + fmt(n.p) + ' · KH ' + fmt(n.c) + ' · F ' + fmt(n.f) + ' g</small></div><span class="mono">' + C2F.val('energy', n.k) + '</span><button class="icon-btn" data-act="del" data-id="' + esc(e.id) + '" aria-label="' + esc(e.name) + ' entfernen">' + C2F.icons.X + '</button></div>';
       });
       if (canAdd) h += '<a class="link" href="produkte.html?meal=' + mi + '">+ Hinzufügen</a>';
       h += '</section>';

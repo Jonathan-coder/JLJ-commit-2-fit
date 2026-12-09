@@ -34,6 +34,10 @@
     'age must be a whole number between 12 and 100': 'Das Alter muss eine ganze Zahl von 12 bis 100 sein.',
     'height must be a number between 120 and 230 (cm)': 'Die Größe muss zwischen 120 und 230 cm liegen.',
     'weight must be a number between 35 and 250 (kg)': 'Das Gewicht muss zwischen 35 und 250 kg liegen.',
+    'A fasting session is already running': 'Es läuft schon ein Fasten-Timer, zum Beispiel auf einem anderen Gerät.',
+    'No fasting session is running': 'Es läuft kein Fasten-Timer.',
+    'model must be one of: 16:8, 18:6, 20:4, Ramadan': 'Bitte ein Fastenmodell auswählen.',
+    'limit must be a whole number between 1 and 100': 'Die Anzahl muss eine ganze Zahl von 1 bis 100 sein.',
     'Internal server error': 'Der Server hat einen Fehler gemeldet. Bitte versuche es später noch einmal.'
   };
   var FIELD = { kcal: 'Energie', protein: 'Eiweiß', carbs: 'Kohlenhydrate', fat: 'Fett' };
@@ -138,6 +142,56 @@
   api.diaryTotals = function (from, to) {
     return request('GET', '/diary/totals?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to));
   };
+
+  /* Fasten-Timer (T114, T115; Endpunkte T103). Sitzung der API:
+     { id, model, startedAt, plannedEnd, endedAt, active, ... }. Es läuft höchstens eine Sitzung pro Konto. */
+  api.startFasting = function (model) { return request('POST', '/fasting', { model: model }); };
+  /* liefert die laufende Sitzung oder null, wenn keine läuft (404) */
+  api.activeFasting = function () {
+    return request('GET', '/fasting/active').then(null, function (err) {
+      if (err.status === 404) return null;
+      throw err;
+    });
+  };
+  /* beendet die laufende Sitzung; liefert null, wenn keine mehr lief (zum Beispiel schon auf einem anderen Gerät beendet) */
+  api.endFasting = function () {
+    return request('POST', '/fasting/end', {}).then(null, function (err) {
+      if (err.status === 404) return null;
+      throw err;
+    });
+  };
+  /* die letzten Sitzungen, neueste zuerst, einschließlich der laufenden; Antwort ist die Liste */
+  api.fastingHistory = function (limit) {
+    return request('GET', '/fasting?limit=' + encodeURIComponent(limit)).then(function (r) { return r.items; });
+  };
+
+  /* Favoriten, zuletzt benutzte Produkte und Einheiten auf dem Server (T120-T123), damit sie auf jedem Gerät gleich sind.
+     Solange das Backend die Endpunkte noch nicht hat, antwortet es auf den Pfad mit 404 "Not found". Dann liefern die
+     Funktionen null und die Oberfläche bleibt bei den lokalen Daten. Andere Fehler werden weitergegeben. */
+  function routeMissing(err) {
+    if (err.status === 404 && err.data.error === 'Not found') return null;
+    throw err;
+  }
+  /* Favoriten des Kontos, neueste zuerst: Liste von Produkten */
+  api.favorites = function () { return request('GET', '/favorites').then(function (r) { return r.items; }, routeMissing); };
+  /* Favorit setzen oder entfernen (beides wiederholbar); liefert true, bei fehlendem Endpunkt null */
+  api.addFavorite = function (productId) {
+    return request('PUT', '/favorites/' + encodeURIComponent(productId)).then(function () { return true; }, routeMissing);
+  };
+  api.removeFavorite = function (productId) {
+    return request('DELETE', '/favorites/' + encodeURIComponent(productId)).then(function () { return true; }, routeMissing);
+  };
+  /* die zuletzt zum Tagebuch hinzugefügten Produkte, jedes nur einmal, neueste zuerst: Liste von Produkten */
+  api.recentProducts = function (limit) {
+    return request('GET', '/intake/recent?limit=' + encodeURIComponent(limit)).then(function (r) { return r.items; }, routeMissing);
+  };
+  /* Einstellungen { units: { energy, weight, height, mass } }; 404 = noch nichts gespeichert oder kein Endpunkt: null */
+  function settingsMissing(err) {
+    if (err.status === 404) return null;
+    throw err;
+  }
+  api.getSettings = function () { return request('GET', '/settings').then(null, settingsMissing); };
+  api.saveSettings = function (settings) { return request('PUT', '/settings', settings).then(null, settingsMissing); };
 
   /* Profil (T097, Endpunkt T102). GET /profile antwortet 404, solange noch kein Profil gespeichert ist:
      Dann liefert getProfile null und die Oberfläche arbeitet mit den lokalen Daten. */

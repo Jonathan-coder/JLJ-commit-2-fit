@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { load, reply } = require("./helpers.cjs");
 
-const SCRIPTS = ["util.js", "config.js", "api.js", "data.js", "state.js"];
+const SCRIPTS = ["util.js", "config.js", "api.js", "data.js", "units.js", "state.js"];
 const USER = { "c2f-token": "t", "c2f-user": JSON.stringify({ id: 7 }) };
 const KEY = "commit2fit-v2-7";
 const yogurt = { id: 1, name: "Yogurt", k: 60, p: 10, c: 4, f: 2 };
@@ -228,4 +228,179 @@ test("defMeal picks the meal from the time of day", (t) => {
     return C2F.defMeal();
   };
   assert.deepEqual([at(8), at(12), at(16), at(19)], [0, 1, 3, 2]);
+});
+
+/* ---------- units (T101) ---------- */
+
+test("units: defaults, old saved states without units and partly saved units", () => {
+  assert.deepEqual(withState().C2F.S.units, { energy: "kcal", weight: "kg", height: "cm", mass: "g" });
+  assert.deepEqual(withState({ profile: {}, fast: {} }).C2F.S.units, { energy: "kcal", weight: "kg", height: "cm", mass: "g" });
+  assert.deepEqual(withState({ profile: {}, fast: {}, units: { energy: "kj" } }).C2F.S.units, { energy: "kj", weight: "kg", height: "cm", mass: "g" });
+  assert.deepEqual(withState({ profile: {}, fast: {}, units: null }).C2F.S.units.energy, "kcal");
+});
+
+test("resetState also restores the metric units", () => {
+  const { C2F } = withState({ profile: {}, fast: {}, units: { energy: "kj", mass: "oz" } });
+  assert.equal(C2F.S.units.energy, "kj");
+  C2F.resetState();
+  assert.deepEqual(C2F.S.units, { energy: "kcal", weight: "kg", height: "cm", mass: "g" });
+});
+
+test("checks shows the excess in the chosen energy unit", () => {
+  const { C2F } = withState({ profile: {}, fast: {}, units: { energy: "kj" } });
+  const out = C2F.checks({ k: 2600, p: 100, c: 300, f: 60 }, { k: 2000, p: 100, c: 250, f: 70 }, false);
+  assert.equal(out[0].txt, "Zu viel: 2.510 kJ über dem Tagesziel.");
+});
+
+/* ---------- profile from the server (T120) ---------- */
+
+const apiProfile = { sex: "female", age: 30, height: 165, weight: 60, activityLevel: 2, goal: "lose" };
+
+test("loadProfile takes the profile of the server into the local state and saves it", async () => {
+  const { C2F, storage } = withState({ profile: { sex: "m", age: 22, h: 180, w: 75, act: 1, goal: "halten" }, fast: {} }, { fetch: () => Promise.resolve(reply(200, apiProfile)) });
+  const remote = await C2F.loadProfile();
+  assert.deepEqual(remote, { sex: "w", goal: "abnehmen", age: 30, h: 165, w: 60, act: 2 });
+  assert.deepEqual(C2F.S.profile, { sex: "w", age: 30, h: 165, w: 60, act: 2, goal: "abnehmen" });
+  assert.equal(JSON.parse(storage.data.get(KEY)).profile.age, 30);
+});
+
+test("loadProfile keeps the local profile while the server has none (404) and passes errors on", async () => {
+  const none = withState(undefined, { fetch: () => Promise.resolve(reply(404, { error: "Profile not found" })) });
+  const before = { ...none.C2F.S.profile };
+  assert.equal(await none.C2F.loadProfile(), null);
+  assert.deepEqual(none.C2F.S.profile, before);
+
+  const down = withState(undefined, { fetch: () => Promise.reject(new Error("offline")) });
+  await assert.rejects(down.C2F.loadProfile(), { status: 0 });
+});
+
+test("refreshProfile never fails: without server the local profile counts", async () => {
+  const down = withState(undefined, { fetch: () => Promise.reject(new Error("offline")) });
+  const before = { ...down.C2F.S.profile };
+  assert.equal(await down.C2F.refreshProfile(), null);
+  assert.deepEqual(down.C2F.S.profile, before);
+
+  const ok = withState(undefined, { fetch: () => Promise.resolve(reply(200, apiProfile)) });
+  assert.equal((await ok.C2F.refreshProfile()).age, 30);
+  assert.equal(ok.C2F.S.profile.age, 30);
+});
+
+/* ---------- settings, favorites, recent products from the server (T121-T123) ---------- */
+
+const P1 = { id: 1, barcode: "12345678", name: "Yogurt", brand: "Farm", kcal: 59, protein: 10, carbs: 3.2, fat: 1.5 };
+const P2 = { id: 2, barcode: "23456789", name: "Oat Milk", brand: "Plant", kcal: 42, protein: 1, carbs: 7, fat: 1 };
+const p1 = { id: 1, bc: "12345678", name: "Yogurt", brand: "Farm", k: 59, p: 10, c: 3.2, f: 1.5 };
+const p2 = { id: 2, bc: "23456789", name: "Oat Milk", brand: "Plant", k: 42, p: 1, c: 7, f: 1 };
+const NO_ROUTE = reply(404, { error: "Not found" });
+/** fetch that answers by path and records the calls */
+function server(routes) {
+  const calls = [];
+  const fetch = (url, init) => {
+    const path = url.replace("http://localhost:3000", "");
+    calls.push(`${init.method} ${path}`);
+    const answer = routes[`${init.method} ${path}`] ?? NO_ROUTE;
+    return Promise.resolve(answer instanceof Error ? Promise.reject(answer) : answer);
+  };
+  return { fetch, calls };
+}
+
+test("loadSettings takes the known units of the server, ignores unknown ones and saves", async () => {
+  const s = server({ "GET /settings": reply(200, { units: { energy: "kj", weight: "stone", height: "in" } }) });
+  const { C2F, storage } = withState(undefined, { fetch: s.fetch });
+  await C2F.loadSettings();
+  assert.deepEqual(C2F.S.units, { energy: "kj", weight: "kg", height: "in", mass: "g" });
+  assert.equal(JSON.parse(storage.data.get(KEY)).units.energy, "kj");
+});
+
+test("loadSettings copes with an answer without units and with nothing saved on the server", async () => {
+  const a = withState(undefined, { fetch: server({ "GET /settings": reply(200, {}) }).fetch });
+  await a.C2F.loadSettings();
+  assert.equal(a.C2F.S.units.energy, "kcal");
+  const b = withState({ profile: {}, fast: {}, units: { energy: "kj" } }, { fetch: server({}).fetch });
+  assert.equal(await b.C2F.loadSettings(), null);
+  assert.equal(b.C2F.S.units.energy, "kj");
+});
+
+test("refreshSettings and refreshAccount never fail; without server the local state counts", async () => {
+  const down = withState(undefined, { fetch: () => Promise.reject(new Error("offline")) });
+  assert.equal(await down.C2F.refreshSettings(), null);
+  assert.deepEqual(await down.C2F.refreshAccount(), [null, null]);
+  const ok = withState(undefined, { fetch: server({ "GET /profile": reply(200, { sex: "female", age: 30, height: 165, weight: 60, activityLevel: 2, goal: "lose" }), "GET /settings": reply(200, { units: { mass: "oz" } }) }).fetch });
+  await ok.C2F.refreshAccount();
+  assert.equal(ok.C2F.S.profile.age, 30);
+  assert.equal(ok.C2F.S.units.mass, "oz");
+});
+
+test("saveSettings sends the chosen units to the server", async () => {
+  const s = server({ "PUT /settings": reply(200, { units: {} }) });
+  const { C2F } = withState({ profile: {}, fast: {}, units: { energy: "kj" } }, { fetch: s.fetch });
+  await C2F.saveSettings();
+  assert.deepEqual(s.calls, ["PUT /settings"]);
+});
+
+test("loadFavorites: the server list replaces the local one; later loads follow the server", async () => {
+  const s = server({ "GET /favorites": reply(200, { items: [P2] }) });
+  const { C2F, storage } = withState({ profile: {}, fast: {}, favs: [], favsUploaded: true }, { fetch: s.fetch });
+  assert.deepEqual(await C2F.loadFavorites(), [p2]);
+  assert.deepEqual(C2F.S.favs, [p2]);
+  assert.equal(JSON.parse(storage.data.get(KEY)).favs[0].id, 2);
+
+  // a favorite removed on another device is gone here too (no upload any more)
+  const gone = server({ "GET /favorites": reply(200, { items: [] }) });
+  const again = withState({ profile: {}, fast: {}, favs: [p1], favsUploaded: true }, { fetch: gone.fetch });
+  assert.deepEqual(await again.C2F.loadFavorites(), []);
+  assert.deepEqual(gone.calls, ["GET /favorites"]);
+});
+
+test("loadFavorites: the first time, local favorites missing on the server are uploaded and merged", async () => {
+  const s = server({ "GET /favorites": reply(200, { items: [P2] }), "PUT /favorites/1": reply(204) });
+  const { C2F } = withState({ profile: {}, fast: {}, favs: [p1, p2] }, { fetch: s.fetch });
+  const list = await C2F.loadFavorites();
+  assert.deepEqual(list.map((f) => f.id), [2, 1]);
+  assert.deepEqual(s.calls, ["GET /favorites", "PUT /favorites/1"]);
+  assert.equal(C2F.S.favsUploaded, true);
+});
+
+test("loadFavorites keeps the local list without endpoint and passes other errors on", async () => {
+  const none = withState({ profile: {}, fast: {}, favs: [p1] }, { fetch: server({}).fetch });
+  assert.equal(await none.C2F.loadFavorites(), null);
+  assert.deepEqual(none.C2F.S.favs, [p1]);
+  assert.equal(none.C2F.S.favsUploaded, false);
+  const down = withState(undefined, { fetch: () => Promise.reject(new Error("offline")) });
+  await assert.rejects(down.C2F.loadFavorites(), { status: 0 });
+});
+
+test("setFavorite changes the local list at once (newest first, no duplicates) and tells the server", async () => {
+  const s = server({ "PUT /favorites/1": reply(204), "DELETE /favorites/1": reply(204) });
+  const { C2F } = withState({ profile: {}, fast: {}, favs: [p2] }, { fetch: s.fetch });
+  assert.equal(await C2F.setFavorite(p1, true), true);
+  assert.deepEqual(C2F.S.favs.map((f) => f.id), [1, 2]);
+  await C2F.setFavorite(p1, true);
+  assert.equal(C2F.S.favs.length, 2);
+  assert.equal(await C2F.setFavorite(p1, false), true);
+  assert.deepEqual(C2F.S.favs.map((f) => f.id), [2]);
+  assert.deepEqual(s.calls, ["PUT /favorites/1", "PUT /favorites/1", "DELETE /favorites/1"]);
+});
+
+test("loadRecent replaces the local list with the recently logged products of the server", async () => {
+  const s = server({ "GET /intake/recent?limit=10": reply(200, { items: [P2, P1] }) });
+  const { C2F, storage } = withState({ profile: {}, fast: {}, recent: [p1] }, { fetch: s.fetch });
+  assert.deepEqual((await C2F.loadRecent()).map((r) => r.id), [2, 1]);
+  assert.deepEqual(C2F.S.recent.map((r) => r.id), [2, 1]);
+  assert.equal(JSON.parse(storage.data.get(KEY)).recent.length, 2);
+
+  const none = withState({ profile: {}, fast: {}, recent: [p1] }, { fetch: server({}).fetch });
+  assert.equal(await none.C2F.loadRecent(), null);
+  assert.deepEqual(none.C2F.S.recent, [p1]);
+});
+
+test("refreshLists loads favorites and recent products and never fails", async () => {
+  const s = server({ "GET /favorites": reply(200, { items: [P1] }), "GET /intake/recent?limit=10": reply(200, { items: [P2] }) });
+  const { C2F } = withState(undefined, { fetch: s.fetch });
+  await C2F.refreshLists();
+  assert.equal(C2F.S.favs[0].id, 1);
+  assert.equal(C2F.S.recent[0].id, 2);
+
+  const down = withState(undefined, { fetch: () => Promise.reject(new Error("offline")) });
+  assert.deepEqual(await down.C2F.refreshLists(), [null, null]);
 });

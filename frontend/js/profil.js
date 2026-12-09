@@ -17,26 +17,49 @@
     });
   }
 
+  /* Größe und Gewicht werden in der gewählten Einheit gezeigt und eingegeben (cm/in, kg/lb), gespeichert wird metrisch (T101) */
+  var BODY = { h: { kind: 'height', min: 120, max: 230 }, w: { kind: 'weight', min: 35, max: 250 } };
   function fill() {
-    document.querySelectorAll('[data-pr]').forEach(function (el) { el.value = String(S.profile[el.dataset.pr]); });
+    document.querySelectorAll('[data-pr]').forEach(function (el) {
+      var b = BODY[el.dataset.pr];
+      if (!b) { el.value = String(S.profile[el.dataset.pr]); return; }
+      el.min = Math.ceil(C2F.toUnit(b.kind, b.min));
+      el.max = Math.floor(C2F.toUnit(b.kind, b.max));
+      el.value = String(C2F.inputVal(b.kind, S.profile[el.dataset.pr]));
+    });
+    document.querySelectorAll('[data-unit-pick]').forEach(function (el) { el.value = S.units[el.dataset.unitPick]; });
+    C2F.applyUnits();
   }
   function drawTargets() {
     var tg = C2F.targets();
-    $('#tgKcal').textContent = fmt(tg.k);
-    $('#tgBmr').textContent = fmt(tg.bmr) + ' kcal';
-    $('#tgTdee').textContent = fmt(tg.tdee) + ' kcal';
+    $('#tgKcal').textContent = C2F.val('energy', tg.k);
+    $('#tgBmr').textContent = C2F.valU('energy', tg.bmr);
+    $('#tgTdee').textContent = C2F.valU('energy', tg.tdee);
     $('#tgP').textContent = fmt(tg.p) + ' g';
     $('#tgC').textContent = fmt(tg.c) + ' g';
     $('#tgF').textContent = fmt(tg.f) + ' g';
   }
 
+  /* Einheiten wechseln: nur Anzeige und Eingabe ändern sich, die Werte bleiben gleich */
+  document.addEventListener('change', function (e) {
+    var kind = e.target.dataset.unitPick;
+    if (!kind || !C2F.setUnit(kind, e.target.value)) return;
+    fill();
+    drawTargets();
+    C2F.saveSettings().then(null, function (err) {
+      C2F.toast('Einheiten nicht auf dem Server gespeichert: ' + err.message);
+    });
+  });
   document.addEventListener('input', function (e) {
     var t = e.target, k = t.dataset.pr;
     if (!k) return;
     var pr = S.profile;
     if (k === 'sex' || k === 'goal') pr[k] = t.value;
     else if (k === 'act') pr.act = Number(t.value);
-    else { var n = parseFloat(t.value); if (isFinite(n)) pr[k] = n; }
+    else {
+      var n = parseFloat(t.value), b = BODY[k];
+      if (isFinite(n)) pr[k] = b ? Math.round(C2F.fromUnit(b.kind, n) * 10) / 10 : n;
+    }
     C2F.save();
     drawTargets();
     clearTimeout(saveTimer);
@@ -63,16 +86,17 @@
 
   /* Profil vom Server holen: ein vorhandenes Profil gilt auf jedem Gerät und ersetzt den lokalen Stand */
   sync('Profil wird geladen …');
-  api.getProfile().then(function (remote) {
+  C2F.loadProfile().then(function (remote) {
     if (!remote) return sync(LOCAL_ONLY);
-    Object.assign(S.profile, remote);
-    C2F.save();
     fill();
     drawTargets();
     sync('Profil vom Server geladen.');
   }, function (err) {
     sync('Profil konnte nicht geladen werden: ' + err.message + ' Es gilt der Stand in diesem Browser.');
   });
+
+  /* Einheiten vom Server holen (gelten auf jedem Gerät) */
+  C2F.refreshSettings().then(function () { fill(); drawTargets(); });
 
   fill();
   drawTargets();

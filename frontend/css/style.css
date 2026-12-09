@@ -47,7 +47,6 @@ button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-v
 .brand{display:flex;align-items:center;gap:8px;padding:16px 18px 0}
 .mark{width:26px;height:26px;border-radius:8px;background:var(--accent);display:grid;place-items:center}
 .wm{font:800 16px var(--fd);letter-spacing:-.01em}
-.badge{margin-left:auto;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink2);border:1px solid var(--line);border-radius:99px;padding:3px 9px}
 #view{flex:1;padding:8px 18px 28px;min-width:0}
 #view:focus{outline:none}
 h1{font:700 28px/1.1 var(--fd);letter-spacing:-.02em;margin:2px 0 14px;text-wrap:balance}
@@ -192,6 +191,10 @@ h2{font:700 16px var(--fd);margin:0}
 .times{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
 .times .fld{min-width:0}
 .times .in{width:100%;min-width:0}
+.fh{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+#fHist .fh:first-child{margin-top:6px}
+.fh b{font-weight:600}
+.fh small{display:block;color:var(--ink2);font-size:12px}
 .tgt dl{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin:14px 0}
 .tgt dt{color:var(--ink2)}
 .tgt dd{margin:0;text-align:right}
