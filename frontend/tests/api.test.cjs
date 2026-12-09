@@ -317,3 +317,114 @@ test("saveProfile returns null for 404 and rejects other errors", async () => {
   assert.equal(await api.saveProfile(LOCAL_PROFILE), null);
   await assert.rejects(api.saveProfile(LOCAL_PROFILE), { status: 400, message: "Something new" });
 });
+
+/* ---------- fasting timer (T114, T115) ---------- */
+
+const RUNNING = { id: 5, model: "16:8", startedAt: "2026-12-09T20:00:00.000Z", plannedEnd: "2026-12-10T12:00:00.000Z", endedAt: null, active: true };
+
+test("startFasting posts the model with the token and returns the session", async () => {
+  const { api, calls } = setup([reply(201, RUNNING)]);
+  assert.deepEqual(await api.startFasting("16:8"), RUNNING);
+  assert.equal(calls[0].url, "http://localhost:3000/fasting");
+  assert.equal(calls[0].init.method, "POST");
+  assert.equal(calls[0].init.headers.Authorization, "Bearer tok123");
+  assert.deepEqual(JSON.parse(calls[0].init.body), { model: "16:8" });
+});
+
+test("startFasting rejects with the German text when a timer already runs or the model is wrong", async () => {
+  const { api } = setup([
+    reply(409, { error: "A fasting session is already running" }),
+    reply(400, { error: "model must be one of: 16:8, 18:6, 20:4, Ramadan" }),
+  ]);
+  await assert.rejects(api.startFasting("16:8"), { status: 409, message: "Es läuft schon ein Fasten-Timer, zum Beispiel auf einem anderen Gerät." });
+  await assert.rejects(api.startFasting("x"), { status: 400, message: "Bitte ein Fastenmodell auswählen." });
+});
+
+test("activeFasting returns the running session, null without one (404), and passes other errors on", async () => {
+  const { api, calls } = setup([
+    reply(200, RUNNING),
+    reply(404, { error: "No fasting session is running" }),
+    reply(500, { error: "Internal server error" }),
+  ]);
+  assert.deepEqual(await api.activeFasting(), RUNNING);
+  assert.equal(calls[0].url, "http://localhost:3000/fasting/active");
+  assert.equal(calls[0].init.method, "GET");
+  assert.equal(await api.activeFasting(), null);
+  await assert.rejects(api.activeFasting(), { status: 500, message: "Der Server hat einen Fehler gemeldet. Bitte versuche es später noch einmal." });
+});
+
+test("endFasting posts to /fasting/end, gives null when nothing runs any more, and passes other errors on", async () => {
+  const ended = { ...RUNNING, endedAt: "2026-12-10T12:05:00.000Z", active: false };
+  const { api, calls } = setup([reply(200, ended), reply(404, { error: "No fasting session is running" }), new Error("offline")]);
+  assert.deepEqual(await api.endFasting(), ended);
+  assert.equal(calls[0].url, "http://localhost:3000/fasting/end");
+  assert.equal(calls[0].init.method, "POST");
+  assert.equal(await api.endFasting(), null);
+  await assert.rejects(api.endFasting(), { status: 0 });
+});
+
+test("fastingHistory asks for the limit and returns the list of sessions; a wrong limit gets the German text", async () => {
+  const { api, calls } = setup([
+    reply(200, { items: [RUNNING] }),
+    reply(400, { error: "limit must be a whole number between 1 and 100" }),
+  ]);
+  assert.deepEqual(await api.fastingHistory(10), [RUNNING]);
+  assert.equal(calls[0].url, "http://localhost:3000/fasting?limit=10");
+  await assert.rejects(api.fastingHistory(0), { status: 400, message: "Die Anzahl muss eine ganze Zahl von 1 bis 100 sein." });
+});
+
+/* ---------- favorites, recent products, settings (T120-T123) ---------- */
+
+const P1 = { id: 1, barcode: "12345678", name: "Yogurt", brand: "Farm", kcal: 59, protein: 10, carbs: 3.2, fat: 1.5 };
+const NO_ROUTE = reply(404, { error: "Not found" });
+
+test("favorites returns the list of products and null while the backend has no such endpoint", async () => {
+  const { api, calls } = setup([reply(200, { items: [P1] }), NO_ROUTE, reply(500, { error: "Internal server error" })]);
+  assert.deepEqual(await api.favorites(), [P1]);
+  assert.equal(calls[0].url, "http://localhost:3000/favorites");
+  assert.equal(calls[0].init.headers.Authorization, "Bearer tok123");
+  assert.equal(await api.favorites(), null);
+  await assert.rejects(api.favorites(), { status: 500 });
+});
+
+test("a 404 with another text is passed on (the endpoint exists, the product does not)", async () => {
+  const { api } = setup([reply(404, { error: "Product not found" })]);
+  await assert.rejects(api.addFavorite(99), { status: 404, message: "Produkt nicht gefunden." });
+});
+
+test("addFavorite and removeFavorite send PUT and DELETE and return true; null without endpoint", async () => {
+  const { api, calls } = setup([reply(204), reply(204), NO_ROUTE, NO_ROUTE, new Error("offline")]);
+  assert.equal(await api.addFavorite(5), true);
+  assert.equal(calls[0].url, "http://localhost:3000/favorites/5");
+  assert.equal(calls[0].init.method, "PUT");
+  assert.equal(await api.removeFavorite("5"), true);
+  assert.equal(calls[1].init.method, "DELETE");
+  assert.equal(await api.addFavorite(5), null);
+  assert.equal(await api.removeFavorite(5), null);
+  await assert.rejects(api.addFavorite(5), { status: 0 });
+});
+
+test("recentProducts asks for the limit; null without endpoint", async () => {
+  const { api, calls } = setup([reply(200, { items: [P1] }), NO_ROUTE]);
+  assert.deepEqual(await api.recentProducts(10), [P1]);
+  assert.equal(calls[0].url, "http://localhost:3000/intake/recent?limit=10");
+  assert.equal(await api.recentProducts(10), null);
+});
+
+test("getSettings and saveSettings: settings, null for 404 (nothing saved or no endpoint), other errors passed on", async () => {
+  const units = { energy: "kj", weight: "lb", height: "in", mass: "oz" };
+  const { api, calls } = setup([
+    reply(200, { units }), reply(404, { error: "Settings not found" }), new Error("offline"),
+    reply(200, { units }), NO_ROUTE, reply(400, { error: "Internal server error" }),
+  ]);
+  assert.deepEqual(await api.getSettings(), { units });
+  assert.equal(calls[0].url, "http://localhost:3000/settings");
+  assert.equal(await api.getSettings(), null);
+  await assert.rejects(api.getSettings(), { status: 0 });
+
+  assert.deepEqual(await api.saveSettings({ units }), { units });
+  assert.equal(calls[3].init.method, "PUT");
+  assert.deepEqual(JSON.parse(calls[3].init.body), { units });
+  assert.equal(await api.saveSettings({ units }), null);
+  await assert.rejects(api.saveSettings({ units }), { status: 400 });
+});

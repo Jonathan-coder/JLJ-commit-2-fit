@@ -4,6 +4,8 @@
   if (window.C2F && window.C2F.halt) return;
   var C2F = window.C2F, $ = C2F.$, fmt = C2F.fmt;
   var key = C2F.dayKey(0), reqId = 0;
+  /* Profil und Einheiten kommen einmal beim Öffnen vom Server, damit Tagesziel und Anzeige auf jedem Gerät gleich sind (T120, T121) */
+  var accountReady = C2F.refreshAccount();
 
   /* day = { totals, entries } von C2F.loadDiary */
   function render(day) {
@@ -11,6 +13,7 @@
     var pct = t.k / tg.k, C = 339.29, dash = Math.min(1, pct) * C, left = tg.k - t.k;
     var col = pct > 1.15 ? 'var(--bad)' : pct > 1 ? 'var(--warn)' : 'var(--accent)';
 
+    C2F.applyUnits();
     $('#sum').hidden = false;
     $('#alerts').innerHTML = ch.map(C2F.alertHTML).join('');
 
@@ -19,10 +22,10 @@
     bar.setAttribute('stroke-dasharray', dash + ' ' + C);
     bar.style.display = dash > 0.5 ? '' : 'none';
 
-    $('#kcal').textContent = fmt(t.k);
-    $('#kcalOf').textContent = 'von ' + fmt(tg.k) + ' kcal';
+    $('#kcal').textContent = C2F.val('energy', t.k);
+    $('#kcalOf').textContent = 'von ' + C2F.valU('energy', tg.k);
     $('#leftLabel').textContent = left >= 0 ? 'Noch offen' : 'Über dem Ziel';
-    $('#left').textContent = fmt(Math.abs(left));
+    $('#left').textContent = C2F.val('energy', Math.abs(left));
     $('#pct').textContent = Math.round(pct * 100) + ' % des Tagesziels';
 
     C2F.setMacros('m', t, tg);
@@ -34,8 +37,8 @@
     var my = ++reqId;
     $('#alerts').innerHTML = '';
     $('#meals').innerHTML = C2F.loadingHTML();
-    C2F.loadDiary(key).then(function (day) {
-      if (my === reqId) render(day);
+    Promise.all([accountReady, C2F.loadDiary(key)]).then(function (r) {
+      if (my === reqId) render(r[1]);
     }, function (err) {
       if (my !== reqId) return;
       $('#sum').hidden = true;

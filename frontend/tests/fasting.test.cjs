@@ -89,3 +89,44 @@ test("Ramadan: finished after Maghrib of the last day", () => {
   const after = C2F.fastState(RAMADAN, time(2027, 3, 9, 18, 30));
   assert.deepEqual(after, { phase: "after", end: time(2027, 3, 9, 18), days: 30 });
 });
+
+/* ---------- sessions from the server (T114, T115) ---------- */
+
+const session = (extra) => ({ id: 1, model: "16:8", startedAt: "2026-12-09T20:00:00.000Z", endedAt: null, active: true, ...extra });
+
+test("fastFromSession turns the running interval session into the timer setting", () => {
+  assert.deepEqual(C2F.fastFromSession(session()), { model: "16:8", startTs: Date.parse("2026-12-09T20:00:00.000Z") });
+  assert.deepEqual(C2F.fastFromSession(session({ model: "20:4" })).model, "20:4");
+});
+
+test("fastFromSession gives null without a session, for an ended session and for Ramadan", () => {
+  assert.equal(C2F.fastFromSession(null), null);
+  assert.equal(C2F.fastFromSession(session({ active: false, endedAt: "2026-12-10T12:00:00.000Z" })), null);
+  assert.equal(C2F.fastFromSession(session({ model: "Ramadan" })), null);
+  assert.equal(C2F.fastFromSession(session({ model: "unknown" })), null);
+});
+
+test("durationText shows hours and minutes, only minutes below one hour, never negative", () => {
+  assert.equal(C2F.durationText(16 * H + 5 * 60e3), "16 h 05 min");
+  assert.equal(C2F.durationText(H), "1 h 00 min");
+  assert.equal(C2F.durationText(45 * 60e3 + 59e3), "45 min");
+  assert.equal(C2F.durationText(0), "0 min");
+  assert.equal(C2F.durationText(-5 * H), "0 min");
+});
+
+test("fastHistory keeps ended interval sessions and tells whether the goal was reached", () => {
+  const items = [
+    session({ id: 4, active: true }),
+    session({ id: 3, model: "Ramadan", active: false, endedAt: "2026-12-08T10:00:00.000Z" }),
+    session({ id: 2, model: "18:6", startedAt: "2026-12-07T20:00:00.000Z", endedAt: "2026-12-08T14:00:00.000Z", active: false }),
+    session({ id: 1, model: "16:8", startedAt: "2026-12-06T20:00:00.000Z", endedAt: "2026-12-07T10:00:00.000Z", active: false }),
+  ];
+  const list = C2F.fastHistory(items);
+  assert.deepEqual(list.map((r) => r.id), [2, 1]);
+  assert.equal(list[0].duration, 18 * H);
+  assert.equal(list[0].reached, true);
+  assert.equal(list[1].duration, 14 * H);
+  assert.equal(list[1].reached, false);
+  assert.equal(list[1].start, Date.parse("2026-12-06T20:00:00.000Z"));
+  assert.deepEqual(C2F.fastHistory([]), []);
+});

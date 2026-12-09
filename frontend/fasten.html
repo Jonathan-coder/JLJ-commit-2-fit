@@ -12,7 +12,6 @@
   <div class="brand">
     <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
     <span class="wm">Commit2Fit</span>
-    <span class="badge">Prototyp</span>
   </div>
   <main id="view" tabindex="-1">
     <h1>Fasten</h1>
@@ -23,6 +22,7 @@
       <button class="chip" data-m="Ramadan" aria-pressed="false">Ramadan</button>
     </div>
     <p class="sub" id="fDesc" style="margin-top:12px"></p>
+    <div id="fAlert"></div>
     <div class="fring">
       <svg viewBox="0 0 200 200" aria-hidden="true">
         <circle cx="100" cy="100" r="88" fill="none" style="stroke:var(--line)" stroke-width="14"/>
@@ -38,6 +38,10 @@
     </div>
     <button class="btn primary block" id="bStart" hidden>Fasten starten</button>
     <button class="btn block" id="bStop" hidden>Fasten beenden</button>
+    <section class="card" id="fHistBox" style="margin-top:18px" hidden>
+      <h2>Letzte Fastenzeiten</h2>
+      <div id="fHist"></div>
+    </section>
   </main>
   <nav class="tabs" aria-label="Hauptnavigation">
     <a class="tab" href="heute.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg><span>Heute</span></a>
@@ -52,6 +56,7 @@
 <script src="js/config.js"></script>
 <script src="js/api.js"></script>
 <script src="js/data.js"></script>
+<script src="js/units.js"></script>
 <script src="js/state.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/fasting.js"></script>

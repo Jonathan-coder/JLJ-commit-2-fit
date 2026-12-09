@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { load, reply } = require("./helpers.cjs");
 
-const SCRIPTS = ["util.js", "config.js", "api.js", "data.js", "state.js", "ui.js"];
+const SCRIPTS = ["util.js", "config.js", "api.js", "data.js", "units.js", "state.js", "ui.js"];
 const USER = { "c2f-token": "t", "c2f-user": JSON.stringify({ id: 7 }) };
 /* entries in the form of C2F.entryFromApi: n = nutrients of the entry, calculated by the server */
 const entry = (id, m, g, name, k) => ({ id, day: "2026-11-20", m, g, name, n: { k, p: 10, c: 4, f: 2 } });
@@ -157,4 +157,26 @@ test("bindDelete shows the error text and reloads so the page matches the server
   await tick();
   assert.equal(toast.textContent, "Dieser Eintrag existiert nicht mehr.");
   assert.equal(reloads.length, 1);
+});
+
+/* ---------- units (T101) ---------- */
+
+const unitSetup = (units) => {
+  const storage = { ...USER, "commit2fit-v2-7": JSON.stringify({ profile: {}, fast: {}, units }) };
+  return load(SCRIPTS, { storage });
+};
+
+test("applyUnits writes the abbreviation of the chosen unit into every data-unit element", () => {
+  const { C2F } = unitSetup({ energy: "kj", mass: "oz" });
+  const els = [{ dataset: { unit: "energy" }, textContent: "kcal" }, { dataset: { unit: "mass" }, textContent: "g" }, { dataset: { unit: "height" }, textContent: "cm" }];
+  document.querySelectorAll = (selector) => (selector === "[data-unit]" ? els : []);
+  C2F.applyUnits();
+  assert.deepEqual(els.map((e) => e.textContent), ["kJ", "oz", "cm"]);
+});
+
+test("mealList shows energy and amounts in the chosen units, nutrients stay in grams", () => {
+  const { C2F } = unitSetup({ energy: "kj", mass: "oz" });
+  const html = C2F.mealList([entry(11, 0, 100, "Yogurt", 120)], false);
+  assert.match(html, /Frühstück<\/h2><span class="mono sub">502 kJ/);
+  assert.match(html, /<small>3,5 oz · E 10 · KH 4 · F 2 g<\/small><\/div><span class="mono">502<\/span>/);
 });

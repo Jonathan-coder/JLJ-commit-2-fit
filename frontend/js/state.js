@@ -1,6 +1,9 @@
 /* state.js – lokaler Zustand (localStorage, pro Konto), Berechnungen und Laden des Tagebuchs.
    Das Tagebuch liegt seit T094-T096 auf dem Server (GET /diary, GET /diary/totals, POST/DELETE /intake).
-   Vorerst lokal bleiben Profil (bis es /profile gibt, T097), Favoriten, zuletzt benutzte Produkte und Fasten-Timer. */
+   Das Profil wird mit dem Server abgeglichen (T097); jede Seite mit Tagesziel holt es beim Öffnen (T120).
+   Einheiten, Favoriten und "Zuletzt benutzt" liegen auf dem Server, sobald das Backend dafür Endpunkte hat (T121-T123),
+   und bleiben bis dahin lokal. Lokal bleiben immer die Ramadan-Einstellungen und der Zwischenstand des Fasten-Timers
+   (die Sitzung liegt auf dem Server, T114). */
 (function () {
   'use strict';
   var C2F = window.C2F;
@@ -12,16 +15,23 @@
   var DEF = function () {
     return {
       profile: { sex: 'm', age: 22, h: 180, w: 75, act: 1, goal: 'halten' },
-      favs: [],   /* Produkte (Kopie der API-Daten) */
+      favs: [],   /* Favoriten (Kopie der API-Daten, Liste liegt auch auf dem Server) */
+      favsUploaded: false, /* die lokalen Favoriten wurden schon einmal zum Server übertragen */
       recent: [], /* zuletzt zum Tagebuch hinzugefügte Produkte, neueste zuerst (Filter "Zuletzt") */
+      units: Object.assign({}, C2F.DEFAULT_UNITS), /* gewählte Einheiten, siehe units.js */
       fast: { model: '16:8', startTs: null, from: '05:30', to: '18:00', startDate: '2027-02-08', endDate: '2027-03-09' }
     };
   };
   function load() {
     try {
       var j = JSON.parse(localStorage.getItem(KEY) || 'null');
-      /* fast einzeln ergänzen: ältere Stände haben noch kein startDate/endDate (T077) */
-      if (j && j.profile && j.fast) { var d = DEF(); j.fast = Object.assign(d.fast, j.fast); return Object.assign(d, j); }
+      /* fast und units einzeln ergänzen: ältere Stände haben noch kein startDate/endDate (T077) und keine Einheiten (T101) */
+      if (j && j.profile && j.fast) {
+        var d = DEF();
+        j.fast = Object.assign(d.fast, j.fast);
+        j.units = Object.assign(d.units, j.units);
+        return Object.assign(d, j);
+      }
     } catch (e) {}
     return DEF();
   }
@@ -71,6 +81,82 @@
     });
   };
 
+  /* ---------- Profil vom Server (T097, T120) ---------- */
+
+  /* Holt das Profil vom Server (GET /profile) und übernimmt es in den lokalen Stand, damit das Tagesziel auf
+     jedem Gerät gleich berechnet wird. Liefert das Profil, oder null, wenn auf dem Server noch keins liegt;
+     bei einem Fehler wird die Meldung weitergegeben. */
+  C2F.loadProfile = function () {
+    return C2F.api.getProfile().then(function (remote) {
+      if (remote) { Object.assign(S.profile, remote); C2F.save(); }
+      return remote;
+    });
+  };
+  /* wie loadProfile, aber ohne Fehler: Seiten wie "Heute" laufen auch dann weiter, wenn das Profil
+     nicht geladen werden konnte, und rechnen dann mit dem lokalen Stand */
+  C2F.refreshProfile = function () {
+    return C2F.loadProfile().then(null, function () { return null; });
+  };
+
+  /* ---------- Einstellungen, Favoriten, "Zuletzt" vom Server (T121-T123) ---------- */
+
+  function quiet(promise) { return promise.then(null, function () { return null; }); }
+
+  /* Einheiten vom Server übernehmen (GET /settings); nur bekannte Einheiten. null, wenn dort noch nichts liegt. */
+  C2F.loadSettings = function () {
+    return C2F.api.getSettings().then(function (s) {
+      if (!s) return null;
+      Object.keys(C2F.UNITS).forEach(function (kind) {
+        var key = s.units && s.units[kind];
+        if (C2F.UNITS[kind][key]) S.units[kind] = key;
+      });
+      C2F.save();
+      return s;
+    });
+  };
+  C2F.refreshSettings = function () { return quiet(C2F.loadSettings()); };
+  /* Einheiten zum Server schicken (PUT /settings) */
+  C2F.saveSettings = function () { return C2F.api.saveSettings({ units: S.units }); };
+
+  /* Profil und Einstellungen beim Öffnen einer Seite holen; ohne Server gilt der lokale Stand */
+  C2F.refreshAccount = function () { return Promise.all([C2F.refreshProfile(), C2F.refreshSettings()]); };
+
+  /* Favoriten vom Server (GET /favorites). Beim ersten Mal werden die lokalen Favoriten, die dort fehlen, hinzugefügt
+     (PUT /favorites/:id) und mit der Liste des Servers zusammengeführt; danach gilt immer die Liste des Servers. */
+  C2F.loadFavorites = function () {
+    return C2F.api.favorites().then(function (items) {
+      if (!items) return null;
+      var remote = items.map(C2F.mapProduct);
+      var extra = S.favsUploaded ? [] : S.favs.filter(function (f) {
+        return !remote.some(function (r) { return r.id === f.id; });
+      });
+      S.favs = remote.concat(extra);
+      return Promise.all(extra.map(function (f) { return C2F.api.addFavorite(f.id); })).then(function () {
+        S.favsUploaded = true;
+        C2F.save();
+        return S.favs;
+      });
+    });
+  };
+  /* Favorit setzen oder entfernen: lokal sofort, danach auf dem Server; die Antwort ist das Versprechen des Servers */
+  C2F.setFavorite = function (p, on) {
+    S.favs = S.favs.filter(function (f) { return f.id !== p.id; });
+    if (on) S.favs.unshift(p);
+    C2F.save();
+    return on ? C2F.api.addFavorite(p.id) : C2F.api.removeFavorite(p.id);
+  };
+  /* "Zuletzt benutzt" vom Server: die zuletzt eingetragenen Produkte aus dem Tagebuch (GET /intake/recent) */
+  C2F.loadRecent = function () {
+    return C2F.api.recentProducts(10).then(function (items) {
+      if (!items) return null;
+      S.recent = items.map(C2F.mapProduct);
+      C2F.save();
+      return S.recent;
+    });
+  };
+  /* Favoriten und "Zuletzt" holen; Fehler werden ignoriert, dann gelten die lokalen Listen */
+  C2F.refreshLists = function () { return Promise.all([quiet(C2F.loadFavorites()), quiet(C2F.loadRecent())]); };
+
   /* Tagesziel nach Mifflin-St Jeor */
   C2F.targets = function () {
     var pr = S.profile, num = C2F.num;
@@ -95,7 +181,7 @@
   };
   C2F.checks = function (t, tg, today) {
     var out = [], late = !today || new Date().getHours() >= 18, s = C2F.status(t, tg, today), fmt = C2F.fmt;
-    if (s === 'high') out.push({ lv: 'bad', txt: 'Zu viel: ' + fmt(t.k - tg.k) + ' kcal über dem Tagesziel.' });
+    if (s === 'high') out.push({ lv: 'bad', txt: 'Zu viel: ' + C2F.valU('energy', t.k - tg.k) + ' über dem Tagesziel.' });
     if (s === 'low') out.push({ lv: 'warn', txt: 'Zu wenig: nur ' + Math.round(t.k / tg.k * 100) + ' % des Tagesziels erreicht.' });
     if (t.k > 0 && t.f > tg.f * 1.3) out.push({ lv: 'warn', txt: 'Der Fettanteil liegt deutlich über dem Ziel.' });
     if (t.k > 0 && late && t.p < tg.p * 0.6) out.push({ lv: 'warn', txt: 'Eiweiß liegt unter 60 % des Ziels.' });
